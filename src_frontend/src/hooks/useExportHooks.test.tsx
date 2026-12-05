@@ -64,7 +64,10 @@ describe('匯出 hooks', () => {
       params: { material: '6061', vendor_id: '3' },
       responseType: 'blob',
     });
-    expect(downloadResponseBlob).toHaveBeenCalledWith(expect.any(Blob), '廠商公差資料.xlsx');
+    expect(downloadResponseBlob).toHaveBeenCalledWith(
+      expect.any(Blob),
+      expect.stringMatching(/^廠商公差一覽_\d{8}\.xlsx$/),
+    );
   });
 
   it('匯出出貨檢驗資料', async () => {

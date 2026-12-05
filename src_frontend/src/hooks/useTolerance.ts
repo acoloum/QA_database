@@ -6,6 +6,8 @@ import toast from 'react-hot-toast';
 import { downloadResponseBlob } from '../utils/downloadFile';
 import type { ToleranceCreateInput, ToleranceUpdateInput } from '../types';
 import { toleranceKeys } from './queryKeys';
+import { listExportFilename } from './useListExport';
+import { apiErrorMessage, apiErrorNeedsToast } from '../services/apiError';
 
 // Types
 export interface ToleranceData {
@@ -179,13 +181,15 @@ export const useExportToleranceData = () => {
                 }),
                 responseType: 'blob',
             });
-            downloadResponseBlob(res.data as BlobPart, '廠商公差資料.xlsx');
+            // 現場查詢用的公差一覽：每家廠商一個分頁，檔名帶匯出日期
+            downloadResponseBlob(res.data as BlobPart, listExportFilename('廠商公差一覽'));
         },
         onSuccess: () => {
             toast.success('公差資料匯出成功');
         },
-        onError: () => {
-            toast.error('匯出失敗');
+        onError: (error) => {
+            // 超過匯出上限等後端訊息要顯示給使用者；攔截器已提示過的不重複
+            if (apiErrorNeedsToast(error)) toast.error(apiErrorMessage(error, '匯出失敗'));
         },
     });
 };

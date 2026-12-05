@@ -1,5 +1,6 @@
 
 from flask import Blueprint, jsonify, request, send_file
+from ..services import list_export
 from ..services.tolerance_service import ToleranceService
 from ..utils import auth_required, api_error
 from ..authorization import require_permission
@@ -134,10 +135,11 @@ def get_tolerance_options():
 @auth_required
 @require_permission('tolerance.view')
 def export_tolerance_excel():
-    """匯出公差資料為 Excel"""
+    """匯出現場查詢用的廠商公差一覽 Excel（每家廠商一個分頁）"""
     output = ToleranceService.export_excel(request.args)
-    return send_file(output, as_attachment=True, download_name='廠商公差資料.xlsx',
-                    mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    return send_file(output, as_attachment=True,
+                     download_name=list_export.export_filename('廠商公差一覽'),
+                     mimetype=list_export.XLSX_MIMETYPE)
 
 @tolerance_bp.route('/api/tolerance/check', methods=['GET'])
 @auth_required

@@ -1,15 +1,13 @@
 
 from typing import List, Dict, Any, Optional
 from io import BytesIO
-from openpyxl import Workbook
 from sqlalchemy.orm import joinedload, selectinload
 from ..extensions import db
 from ..models import VendorToleranceMain, VendorToleranceDetail, Vendor
 from ..utils import bounded_int, format_value, ilike_contains
+from . import list_export
+from .tolerance_export import build_tolerance_workbook
 from .tolerance_recompute import after_vendor_tolerance_change
-
-# 匯出逐批取回的筆數；與出貨／巡檢匯出採同一節奏
-EXPORT_BATCH_SIZE = 500
 
 
 class ToleranceService:
@@ -219,15 +217,12 @@ class ToleranceService:
 
     @staticmethod
     def export_excel(args: Dict[str, Any]) -> BytesIO:
-        # 篩選條件全部是可選的，未設條件時等同整張主檔加明細檔。原本先 all() 取回
-        # 全部 ORM 實體、再組 list、再轉 DataFrame，三份同時放進記憶體；改為逐批取出、
-        # 逐列寫入 openpyxl 的 write_only 工作表，記憶體維持常數級。
-        # 明細改用 selectinload：joinedload 的集合式 eager load 不能與 yield_per 併用。
-        query = VendorToleranceMain.query.options(
-            joinedload(VendorToleranceMain.vendor),
-            selectinload(VendorToleranceMain.details)
-        )
+        """匯出現場查詢用的公差一覽（版面見 tolerance_export）。
 
+        篩選條件與列表查詢相同；匯出需依廠商分頁、依材質／規格排序，
+        因此一次載入全部符合的主檔，並以 EXPORT_MAX_ROWS 設上限。
+        """
+        query = VendorToleranceMain.query
         if args.get('material'):
             query = query.filter(ilike_contains(VendorToleranceMain.material, args['material']))
         if args.get('vendor_id'):
@@ -235,32 +230,18 @@ class ToleranceService:
         if args.get('spec'):
             query = query.filter(ilike_contains(VendorToleranceMain.spec, args['spec']))
 
-        cols = ['識別碼', '材質', '規格', '廠商名稱', '測量項目', '測量位置',
-                '尺寸下限', '尺寸上限', '公差下限', '公差上限', '標準值', '單位', '備註']
+        list_export.ensure_export_size(query.count())
+        mains = query.options(
+            joinedload(VendorToleranceMain.vendor),
+            selectinload(VendorToleranceMain.details),
+        ).all()
 
-        workbook = Workbook(write_only=True)
-        sheet = workbook.create_sheet()
-        sheet.append(cols)
-
-        query = query.order_by(VendorToleranceMain.id)
-
-        for m in query.yield_per(EXPORT_BATCH_SIZE):
-            main_cells = [m.id, m.material, m.spec, m.vendor.name if m.vendor else None]
-            details = sorted(m.details, key=lambda d: d.id)
-            if not details:
-                # 沿用 LEFT JOIN 語意：無明細的主檔仍輸出一列，明細欄位留空
-                sheet.append(main_cells + [None] * 9)
-            else:
-                for d in details:
-                    sheet.append(main_cells + [
-                        d.item, d.position, d.dim_min, d.dim_max,
-                        d.tolerance_min, d.tolerance_max, d.std_val, d.unit, d.note,
-                    ])
-
-        output = BytesIO()
-        workbook.save(output)
-        output.seek(0)
-        return output
+        filters = {'material': args.get('material'), 'spec': args.get('spec')}
+        if args.get('vendor_id'):
+            raw_id = str(args['vendor_id'])
+            vendor = db.session.get(Vendor, int(raw_id)) if raw_id.isdigit() else None
+            filters['vendor'] = vendor.name.strip() if vendor else raw_id
+        return build_tolerance_workbook(mains, filters)
 
     @staticmethod
     def parse_spec_values(spec_str: str) -> Dict[str, float]:
