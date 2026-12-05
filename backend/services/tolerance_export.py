@@ -208,8 +208,8 @@ def _vendor_label(main: VendorToleranceMain) -> str:
 
 
 def _sheet_title(label: str, used: set) -> str:
-    """工作表名稱不可含 []:*?/\\，長度上限 31，且不可重複。"""
-    base = re.sub(r'[\[\]:*?/\\]', '_', label)[:31] or '未命名'
+    """工作表名稱不可含 []:*?/\\、不可以單引號開頭或結尾，長度上限 31，且不可重複。"""
+    base = re.sub(r'[\[\]:*?/\\]', '_', label)[:31].strip("'") or '未命名'
     title, n = base, 2
     while title in used:
         suffix = f'_{n}'
@@ -233,9 +233,19 @@ def _notes_text(main: VendorToleranceMain, details: Sequence[VendorToleranceDeta
 
 
 # ── 工作表輸出 ──────────────────────────────────────────────
+def _put(sheet: Worksheet, row: int, column: int, value=None):
+    """寫入儲存格並防止公式注入：openpyxl 會把以 '=' 開頭的字串寫成公式，
+    廠商名稱、材質、規格、備註等使用者輸入的文字一律強制以文字型別寫入。"""
+    cell = sheet.cell(row=row, column=column, value=value)
+    if isinstance(value, str) and value.startswith('='):
+        cell.data_type = 's'
+    return cell
+
+
 def _sheet_link(coordinate: str, sheet_title: str) -> Hyperlink:
-    """活頁簿內部連結（跳到指定分頁的 A1）。"""
-    return Hyperlink(ref=coordinate, location=f"'{sheet_title}'!A1")
+    """活頁簿內部連結（跳到指定分頁的 A1）；分頁名稱中的單引號依 Excel 參照語法重複一次。"""
+    escaped = sheet_title.replace("'", "''")
+    return Hyperlink(ref=coordinate, location=f"'{escaped}'!A1")
 
 
 def _display_len(text: str) -> int:
@@ -313,7 +323,7 @@ def _write_vendor_sheet(sheet: Worksheet, label: str, mains: List[VendorToleranc
 
     # 標題、說明列
     sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=max(last_col - 1, 1))
-    title = sheet.cell(row=1, column=1, value=f'{label}　公差一覽')
+    title = _put(sheet, row=1, column=1, value=f'{label}　公差一覽')
     title.font = _font(16, bold=True)
     title.alignment = Alignment(vertical='center')
     back = sheet.cell(row=1, column=last_col, value='← 回目錄')
@@ -331,7 +341,7 @@ def _write_vendor_sheet(sheet: Worksheet, label: str, mains: List[VendorToleranc
     header_row = 3
     for col, (text, width) in enumerate(zip(headers, widths), start=1):
         sheet.column_dimensions[get_column_letter(col)].width = width
-        cell = sheet.cell(row=header_row, column=col, value=text)
+        cell = _put(sheet, row=header_row, column=col, value=text)
         cell.font = _font(12, bold=True)
         cell.fill = _HEADER_FILL
         cell.alignment = _CENTER
@@ -370,7 +380,7 @@ def _write_vendor_sheet(sheet: Worksheet, label: str, mains: List[VendorToleranc
         fills.append(zebra)
 
         for col, (value, fill) in enumerate(zip(values, fills), start=1):
-            cell = sheet.cell(row=r, column=col, value=value)
+            cell = _put(sheet, row=r, column=col, value=value)
             cell.border = border
             if fill is not None:
                 cell.fill = fill
@@ -449,7 +459,7 @@ def _write_index_sheet(sheet: Worksheet, today: str, filters: Dict[str, str],
     for label, title, count, items in vendors:
         row += 1
         border = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
-        name = sheet.cell(row=row, column=1, value=label)
+        name = _put(sheet, row=row, column=1, value=label)
         name.hyperlink = _sheet_link(name.coordinate, title)
         name.font = _font(12, bold=True, color='0563C1', underline='single')
         name.alignment = Alignment(vertical='center')
@@ -457,7 +467,7 @@ def _write_index_sheet(sheet: Worksheet, today: str, filters: Dict[str, str],
         count_cell.font = _font(12)
         count_cell.alignment = _CENTER
         items_text = '、'.join(items)
-        items_cell = sheet.cell(row=row, column=3, value=items_text)
+        items_cell = _put(sheet, row=row, column=3, value=items_text)
         items_cell.font = _font(10)
         items_cell.alignment = _LEFT
         for col in (1, 2, 3):

@@ -271,3 +271,29 @@ def test_export_with_no_data_still_writes_index(app, db_session):
         assert workbook.sheetnames == [INDEX_SHEET_NAME]
         values = [v for row in _sheet_rows(workbook[INDEX_SHEET_NAME]) for v in row if v]
         assert '查無符合條件的公差資料' in values
+
+
+def test_export_writes_formula_like_user_text_as_plain_string(app, db_session):
+    """使用者輸入的廠商名稱、規格、備註以 '=' 開頭時不可被寫成公式；
+    廠商名稱含單引號時，目錄的跳轉連結仍要正確跳脫。"""
+    with app.app_context():
+        vendor = Vendor(name="=HYPERLINK(\"http://evil\",\"x\")'s")
+        db_session.add(vendor)
+        db_session.flush()
+        main = VendorToleranceMain(material='=1+1', spec='=SUM(A1)', vendor_id=vendor.id, note='=cmd')
+        db_session.add(main)
+        db_session.commit()
+
+        workbook = _export_workbook()
+        sheet = workbook[workbook.sheetnames[1]]
+
+        data_row = [c for c in sheet[4]]
+        assert data_row[0].data_type == 's' and data_row[0].value == '=1+1'
+        assert data_row[1].data_type == 's' and data_row[1].value == '=SUM(A1)'
+        assert data_row[-1].data_type == 's' and data_row[-1].value == '=cmd'
+
+        index = workbook[INDEX_SHEET_NAME]
+        link_cell = next(c for row in index.iter_rows() for c in row if c.hyperlink)
+        assert link_cell.data_type == 's'
+        escaped = sheet.title.replace("'", "''")
+        assert link_cell.hyperlink.location == f"'{escaped}'!A1"
