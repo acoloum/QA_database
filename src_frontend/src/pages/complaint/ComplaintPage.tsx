@@ -19,6 +19,8 @@ import { ComplaintFilterBar, ComplaintTable, type ComplaintFilters } from './Com
 import PermissionAction from '../../components/PermissionAction';
 import QueryErrorAlert from '../../components/common/QueryErrorAlert';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useListExport } from '../../hooks/useListExport';
+import ExportExcelButton from '../../components/common/ExportExcelButton';
 
 const PAGE_SIZE = 20;
 
@@ -60,6 +62,8 @@ const ComplaintPage = () => {
     };
 
     const { data, isLoading, isError, refetch } = useComplaintList(params);
+    // 匯出沿用列表的篩選條件（已防抖），分頁參數在送出時清掉
+    const exportMutation = useListExport<Partial<typeof params>>('/complaints/export', '客訴清單');
     const deleteMutation        = useDeleteComplaint();
     const openCapaMutation      = useOpenCapaFromComplaint();
     const linkCapaMutation      = useLinkCapaToComplaint();
@@ -153,6 +157,12 @@ const ComplaintPage = () => {
                         <i className="bi bi-bar-chart-fill me-1" />
                         統計分析
                     </Button>
+                    <ExportExcelButton
+                        size="sm"
+                        onClick={() => exportMutation.mutate({ ...params, page: undefined, per_page: undefined })}
+                        isExporting={exportMutation.isPending}
+                        disabled={(data?.total ?? 0) === 0}
+                    />
                     <PermissionAction permission="complaint.create"><Button variant="primary" onClick={handleNew}>
                         <i className="bi bi-plus-lg me-1" />
                         新增客訴

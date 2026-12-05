@@ -14,6 +14,8 @@ import type { CAPAListItem } from '../../types';
 import { parseCapaOpenId } from './capaPageUtils';
 import PermissionAction from '../../components/PermissionAction';
 import QueryErrorAlert from '../../components/common/QueryErrorAlert';
+import ExportExcelButton from '../../components/common/ExportExcelButton';
+import { useListExport } from '../../hooks/useListExport';
 
 const PAGE_SIZE = 20;
 
@@ -61,6 +63,8 @@ const CAPAPage = () => {
     };
 
     const { data, isLoading, isError, refetch } = useCapaList(params);
+    // 匯出沿用列表的篩選條件，分頁參數在送出時清掉
+    const exportMutation = useListExport<Partial<typeof params>>('/capas/export', '矯正措施清單');
     const deleteMutation      = useDeleteCapa();
     const capas               = data?.data ?? [];
     const totalPages          = Math.ceil((data?.total ?? 0) / PAGE_SIZE);
@@ -95,6 +99,12 @@ const CAPAPage = () => {
                         <i className="bi bi-arrow-left me-1" />
                         回首頁
                     </Button>
+                    <ExportExcelButton
+                        size="sm"
+                        onClick={() => exportMutation.mutate({ ...params, page: undefined, per_page: undefined })}
+                        isExporting={exportMutation.isPending}
+                        disabled={(data?.total ?? 0) === 0}
+                    />
                     <span className="small text-muted align-self-center">
                         <i className="bi bi-info-circle me-1" />
                         CAPA 請從 NCMR 或客訴頁面開立

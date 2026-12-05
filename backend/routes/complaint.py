@@ -1,6 +1,7 @@
 """客訴路由 — CRUD、統計、開立 CAPA"""
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 from ..services.complaint_service import ComplaintService
+from ..services.list_export import XLSX_MIMETYPE, export_filename
 from ..services.complaint_stats_service import ComplaintStatsService
 from ..errors import APIError
 from ..authorization import require_permissions
@@ -18,20 +19,45 @@ def list_complaints(current_user):
     """GET /api/complaints — 客訴列表，支援多維篩選"""
     try:
         result = ComplaintService.list_complaints(
-            customer       = request.args.get('customer'),
-            material       = request.args.get('material'),
-            spec           = request.args.get('spec'),
-            status         = request.args.get('status'),
-            complaint_type = request.args.get('complaint_type'),
-            date_from      = _parse_date(request.args.get('date_from'), 'date_from'),
-            date_to        = _parse_date(request.args.get('date_to'), 'date_to'),
-            is_repeat      = _parse_bool(request.args.get('is_repeat')),
-            page           = bounded_int(request.args.get('page'), 1, 1, 1000000),
-            per_page       = bounded_int(request.args.get('per_page'), 20, 1, 100),
+            page     = bounded_int(request.args.get('page'), 1, 1, 1000000),
+            per_page = bounded_int(request.args.get('per_page'), 20, 1, 100),
+            **_list_filters(),
         )
         return jsonify(result), 200
     except ValueError as e:
         return api_error(str(e), 400, code="VALIDATION_ERROR")
+
+
+@complaint_bp.route('/api/complaints/export', methods=['GET'])
+@auth_required
+@require_permission('complaint.view')
+def export_complaints(current_user):
+    """GET /api/complaints/export — 依目前篩選條件匯出客訴清單（Excel）"""
+    try:
+        filters = _list_filters()
+    except ValueError as e:
+        return api_error(str(e), 400, code="VALIDATION_ERROR")
+    output = ComplaintService.export_list(**filters)
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=export_filename('客訴清單'),
+        mimetype=XLSX_MIMETYPE,
+    )
+
+
+def _list_filters():
+    """列表與匯出共用的查詢參數；日期格式錯誤時拋出 ValueError。"""
+    return {
+        'customer':       request.args.get('customer'),
+        'material':       request.args.get('material'),
+        'spec':           request.args.get('spec'),
+        'status':         request.args.get('status'),
+        'complaint_type': request.args.get('complaint_type'),
+        'date_from':      _parse_date(request.args.get('date_from'), 'date_from'),
+        'date_to':        _parse_date(request.args.get('date_to'), 'date_to'),
+        'is_repeat':      _parse_bool(request.args.get('is_repeat')),
+    }
 
 
 @complaint_bp.route('/api/complaints', methods=['POST'])

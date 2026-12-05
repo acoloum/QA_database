@@ -169,6 +169,32 @@ describe('API 實際 Axios 傳輸與穩定錯誤契約', () => {
     expect(localStorage.getItem('authToken')).toBe('keep-on-forbidden');
   });
 
+  it('下載請求的 Blob 錯誤 envelope 會還原為 ApiError，不顯示通用 toast', async () => {
+    const adapter: AxiosAdapter = async (config) => {
+      const response: AxiosResponse = {
+        data: new Blob([JSON.stringify({
+          success: false,
+          error: { code: 'EXPORT_TOO_LARGE', message: '請縮小篩選範圍', details: { total: 20000, limit: 10000 } },
+        })], { type: 'application/json' }),
+        status: 422,
+        statusText: 'Unprocessable Entity',
+        headers: {},
+        config,
+      };
+      throw new AxiosError('Request failed with status code 422', undefined, config, {}, response);
+    };
+    api.defaults.adapter = adapter;
+
+    await expect(api.get('/ncmr/export', { responseType: 'blob' })).rejects.toMatchObject({
+      name: ApiError.name,
+      status: 422,
+      code: 'EXPORT_TOO_LARGE',
+      message: '請縮小篩選範圍',
+      details: { total: 20000, limit: 10000 },
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('401 穩定錯誤清除登入狀態後仍建立可判定 ApiError', async () => {
     window.history.replaceState({}, '', '/login');
     localStorage.setItem('authToken', 'expired-token');

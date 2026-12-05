@@ -1,6 +1,7 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 from marshmallow import ValidationError as MarshmallowValidationError
 from ..services.ncmr_service import NCMRService, NCMRValidationError
+from ..services.list_export import XLSX_MIMETYPE, export_filename
 from ..authorization import require_permissions
 from ..errors import APIError
 from ..schemas import NCMRCreateSchema, NCMRUpdateIdentifierSchema, NCMRUpdateSchema
@@ -64,21 +65,45 @@ def _call_ncmr_service(callback, *args, **kwargs):
 @require_permission('ncmr.view')
 def get_ncmr_list():
     try:
-        params = {
-            'page': bounded_int(request.args.get('page'), 1, 1, 1000000),
-            'per_page': bounded_int(request.args.get('per_page'), 20, 1, 100),
-            'status': request.args.get('status') or None,
-            'date_from': parse_optional_date(request.args.get('date_from'), 'date_from'),
-            'date_to': parse_optional_date(request.args.get('date_to'), 'date_to'),
-            'source': request.args.get('source') or None,
-            'vendor': request.args.get('vendor') or None,
-            'material': request.args.get('material') or None,
-            'product_info': request.args.get('product_info') or None,
-        }
-        result = NCMRService.get_ncmr_list(**params)
+        result = NCMRService.get_ncmr_list(
+            page=bounded_int(request.args.get('page'), 1, 1, 1000000),
+            per_page=bounded_int(request.args.get('per_page'), 20, 1, 100),
+            **_list_filters(),
+        )
         return jsonify(result)
     except ValueError as e:
         return api_error(str(e), 400, code="VALIDATION_ERROR")
+
+
+@ncmr_bp.route('/api/ncmr/export', methods=['GET'])
+@auth_required
+@require_permission('ncmr.view')
+def export_ncmr_list():
+    """GET /api/ncmr/export — 依目前篩選條件匯出 NCMR 清單（Excel）"""
+    try:
+        filters = _list_filters()
+    except ValueError as e:
+        return api_error(str(e), 400, code="VALIDATION_ERROR")
+    output = NCMRService.export_ncmr_list(**filters)
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=export_filename('不合格品清單'),
+        mimetype=XLSX_MIMETYPE,
+    )
+
+
+def _list_filters():
+    """列表與匯出共用的查詢參數；日期格式錯誤時拋出 ValueError。"""
+    return {
+        'status': request.args.get('status') or None,
+        'date_from': parse_optional_date(request.args.get('date_from'), 'date_from'),
+        'date_to': parse_optional_date(request.args.get('date_to'), 'date_to'),
+        'source': request.args.get('source') or None,
+        'vendor': request.args.get('vendor') or None,
+        'material': request.args.get('material') or None,
+        'product_info': request.args.get('product_info') or None,
+    }
 
 @ncmr_bp.route('/api/ncmr/add', methods=['POST'])
 @auth_required

@@ -1,5 +1,6 @@
 """CAPA 服務 — D0-D8 完整 8D 流程、gate 機制、D7 任務產生、AIAG 報表"""
 from datetime import datetime, date, timezone
+from io import BytesIO
 from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import joinedload
 from ..extensions import db
@@ -8,6 +9,7 @@ from ..models import CorrectiveAction, NCMR, CustomerComplaint, Inspector, Actio
 from ..utils import generate_number, validate_status_transition
 from .task_service import TaskService
 from .audit_service import AuditService
+from .list_export import build_list_workbook, ensure_export_size
 
 # 嚴重度 → 嚴格度預設映射（可 override）
 SEVERITY_RIGOR_MAP = {
@@ -203,18 +205,9 @@ class CAPAService:
         page: int = 1,
         per_page: int = 20,
     ) -> Dict[str, Any]:
-        q = CorrectiveAction.active_query().filter(
-            CorrectiveAction.eight_d_number.isnot(None)
+        q = CAPAService._filtered_list_query(
+            source_type=source_type, status=status, date_from=date_from, date_to=date_to,
         )
-        if source_type:
-            q = q.filter_by(source_type=source_type)
-        if status:
-            q = q.filter_by(status=status)
-        if date_from:
-            q = q.filter(CorrectiveAction.created_at >= datetime.combine(_coerce_date(date_from), datetime.min.time()))
-        if date_to:
-            q = q.filter(CorrectiveAction.created_at <= datetime.combine(_coerce_date(date_to), datetime.max.time()))
-
         total = q.count()
         items = q.options(
                       joinedload(CorrectiveAction.leader),
@@ -228,6 +221,77 @@ class CAPAService:
             'page':     page,
             'per_page': per_page,
         }
+
+    @staticmethod
+    def _filtered_list_query(
+        source_type: Optional[str] = None,
+        status: Optional[str] = None,
+        date_from: Optional[date | str] = None,
+        date_to: Optional[date | str] = None,
+    ):
+        """列表與匯出共用的篩選查詢，兩者的結果集必須一致。"""
+        q = CorrectiveAction.active_query().filter(
+            CorrectiveAction.eight_d_number.isnot(None)
+        )
+        if source_type:
+            q = q.filter_by(source_type=source_type)
+        if status:
+            q = q.filter_by(status=status)
+        if date_from:
+            q = q.filter(CorrectiveAction.created_at >= datetime.combine(_coerce_date(date_from), datetime.min.time()))
+        if date_to:
+            q = q.filter(CorrectiveAction.created_at <= datetime.combine(_coerce_date(date_to), datetime.max.time()))
+        return q
+
+    # ── 匯出 ─────────────────────────────────────────────────
+    _EXPORT_COLUMNS = (
+        ('8D單號', 20), ('來源類型', 9), ('來源單號', 20), ('廠商／客戶', 18),
+        ('材質', 12), ('規格', 20), ('不良描述', 40), ('嚴重度', 9), ('嚴格度', 10),
+        ('狀態', 9), ('進度(%)', 9), ('負責人', 12), ('建立日期', 17),
+        ('客戶要求結案日', 14), ('D3 暫時對策', 30), ('D4 根本原因', 30),
+        ('D5 永久對策', 30), ('D6 驗證通過', 11), ('D8 結案日期', 12),
+    )
+
+    _SOURCE_TYPE_LABELS = {'ncmr': 'NCMR', 'complaint': '客訴'}
+
+    @staticmethod
+    def export_list(**filters: Any) -> BytesIO:
+        """依列表篩選條件匯出全部符合的 CAPA（不分頁，受 EXPORT_MAX_ROWS 限制）。"""
+        q = CAPAService._filtered_list_query(**filters)
+        ensure_export_size(q.count())
+        items = q.options(
+            joinedload(CorrectiveAction.leader),
+            joinedload(CorrectiveAction.owner),
+        ).order_by(CorrectiveAction.id.desc()).all()
+        ncmr_map, complaint_map = CAPAService._load_list_sources(items)
+
+        def row(ca: CorrectiveAction) -> list:
+            source_no = vendor = material = spec = description = None
+            kind, source_id = CAPAService._list_source_key(ca)
+            if kind == 'ncmr' and source_id in ncmr_map:
+                n = ncmr_map[source_id]
+                source_no, vendor, material, spec, description = (
+                    n.ncmr_number, n.vendor, n.material, n.product_info, n.description)
+            elif kind == 'complaint' and source_id in complaint_map:
+                c = complaint_map[source_id]
+                source_no, vendor, material, spec, description = (
+                    c.complaint_no, c.customer, c.material, c.spec, c.description)
+            # D3–D5 新欄位優先，舊資料只填在舊欄位時退回舊欄位
+            return [
+                ca.eight_d_number,
+                CAPAService._SOURCE_TYPE_LABELS.get(kind or '', ca.source_type),
+                source_no, vendor, material, spec, description,
+                ca.d0_severity, ca.rigor, ca.status,
+                CAPAService._calc_progress(ca)['percent'],
+                ca.leader.name if ca.leader else (ca.owner.name if ca.owner else None),
+                ca.created_at, ca.d0_deadline,
+                ca.d3_action or ca.d3, ca.d4_root_cause or ca.d4, ca.d5_action or ca.d5,
+                bool(ca.d6_verified), ca.d8_close_date,
+            ]
+
+        return build_list_workbook(
+            '矯正措施清單', CAPAService._EXPORT_COLUMNS, (row(ca) for ca in items),
+        )
 
     # ── 取得明細 ─────────────────────────────────────────────
     @staticmethod
@@ -667,6 +731,14 @@ class CAPAService:
     @staticmethod
     def _to_list_dicts(items: List[CorrectiveAction]) -> List[Dict[str, Any]]:
         """整批序列化：來源（NCMR／客訴）一次撈完，避免每列各查一次。"""
+        ncmr_map, complaint_map = CAPAService._load_list_sources(items)
+        return [CAPAService._to_list_dict(ca, ncmr_map, complaint_map) for ca in items]
+
+    @staticmethod
+    def _load_list_sources(
+        items: List[CorrectiveAction],
+    ) -> tuple[Dict[int, NCMR], Dict[int, CustomerComplaint]]:
+        """一次撈出清單內所有 CAPA 的來源 NCMR／客訴，回傳 (ncmr_map, complaint_map)。"""
         ncmr_ids, complaint_ids = set(), set()
         for ca in items:
             kind, sid = CAPAService._list_source_key(ca)
@@ -681,8 +753,7 @@ class CAPAService:
             c.id: c for c in
             CustomerComplaint.active_query().filter(CustomerComplaint.id.in_(complaint_ids)).all()
         } if complaint_ids else {}
-
-        return [CAPAService._to_list_dict(ca, ncmr_map, complaint_map) for ca in items]
+        return ncmr_map, complaint_map
 
     @staticmethod
     def _to_list_dict(

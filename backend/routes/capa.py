@@ -1,6 +1,7 @@
 """CAPA 路由 — D0-D8 8D 流程 CRUD、步驟更新、Gate 檢查、結案"""
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 from ..services.capa_service import CAPAService
+from ..services.list_export import XLSX_MIMETYPE, export_filename
 from ..services.task_service import TaskService
 from ..errors import APIError
 from ..utils import auth_required, bounded_int, parse_optional_date, api_error
@@ -28,6 +29,29 @@ def list_capas(current_user):
         return jsonify(result), 200
     except ValueError as e:
         return api_error(str(e), 400, code="VALIDATION_ERROR")
+
+
+@capa_bp.route('/api/capas/export', methods=['GET'])
+@auth_required
+@require_permission('capa.view')
+def export_capas(current_user):
+    """GET /api/capas/export — 依目前篩選條件匯出 CAPA 清單（Excel）"""
+    try:
+        filters = {
+            'source_type': request.args.get('source_type') or None,
+            'status':      request.args.get('status') or None,
+            'date_from':   parse_optional_date(request.args.get('date_from'), 'date_from'),
+            'date_to':     parse_optional_date(request.args.get('date_to'), 'date_to'),
+        }
+    except ValueError as e:
+        return api_error(str(e), 400, code="VALIDATION_ERROR")
+    output = CAPAService.export_list(**filters)
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=export_filename('矯正措施清單'),
+        mimetype=XLSX_MIMETYPE,
+    )
 
 
 # ── 逾期查詢（Dashboard 用）──────────────────────────────────

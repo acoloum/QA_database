@@ -1,5 +1,6 @@
 
 import datetime
+from io import BytesIO
 from typing import List, Dict, Any, Optional, Union
 from sqlalchemy.orm import joinedload, subqueryload
 from sqlalchemy import desc
@@ -16,6 +17,7 @@ from ..utils import (
     validate_status_transition
 )
 from .audit_service import AuditService
+from .list_export import build_list_workbook, ensure_export_size
 
 
 class NCMRValidationError(ValueError):
@@ -156,17 +158,16 @@ class NCMRService:
     # NCMR Logic
     # ==================================================
     @staticmethod
-    def get_ncmr_list(
+    def _filtered_list_query(
         status: Optional[str] = None,
-        page: int = 1,
-        per_page: int = 20,
         date_from: Optional[datetime.date | str] = None,
         date_to: Optional[datetime.date | str] = None,
         source: Optional[str] = None,
         vendor: Optional[str] = None,
         material: Optional[str] = None,
         product_info: Optional[str] = None,
-    ) -> Dict[str, Any]:
+    ):
+        """列表與匯出共用的篩選查詢，兩者的結果集必須一致。"""
         query = NCMR.active_query().options(
             joinedload(NCMR.inspector),
             subqueryload(NCMR.corrective_actions),
@@ -187,55 +188,103 @@ class NCMRService:
             query = query.filter(ilike_contains(NCMR.material, material))
         if product_info:
             query = query.filter(ilike_contains(NCMR.product_info, product_info))
+        return query
+
+    @staticmethod
+    def _to_list_item(n: NCMR) -> Dict[str, Any]:
+        """單筆列表序列化；關聯需已由 _filtered_list_query 預先載入。"""
+        capa_status = None
+        capas = [ca for ca in n.corrective_actions if ca.eight_d_number]
+        if capas:
+            latest_capa = sorted(capas, key=lambda x: x.id, reverse=True)[0]
+            capa_status = latest_capa.status
+
+        rework_count = 0
+        rework_status = None
+        if n.rework_requests:
+            rework_count = sum(len(req.executions) for req in n.rework_requests)
+            latest_rework = sorted(n.rework_requests, key=lambda x: x.id, reverse=True)[0]
+            rework_status = latest_rework.status
+
+        return {
+            "識別碼": n.id,
+            "單號": n.ncmr_number,
+            "日期": n.date.strftime('%Y-%m-%d') if n.date else "",
+            "來源": n.source,
+            "產品資訊": n.product_info,
+            "產品數量": format_value(n.quantity),
+            "材質": n.material,
+            "廠商": n.vendor,
+            "批號": n.batch_num,
+            "不良描述": n.description,
+            "不合格數量": format_value(n.defect_quantity),
+            "判定結果": n.result,
+            "狀態": n.status,
+            "不良原因大類": n.defect_category,
+            "不良原因細項": n.defect_detail,
+            "發現人員姓名": n.inspector.name if n.inspector else "",
+            "CAPA狀態": capa_status,
+            "重工執行次數": rework_count,
+            "重工狀態": rework_status
+        }
+
+    @staticmethod
+    def get_ncmr_list(
+        status: Optional[str] = None,
+        page: int = 1,
+        per_page: int = 20,
+        date_from: Optional[datetime.date | str] = None,
+        date_to: Optional[datetime.date | str] = None,
+        source: Optional[str] = None,
+        vendor: Optional[str] = None,
+        material: Optional[str] = None,
+        product_info: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        query = NCMRService._filtered_list_query(
+            status=status, date_from=date_from, date_to=date_to, source=source,
+            vendor=vendor, material=material, product_info=product_info,
+        )
 
         total = query.count()
-        ncmrs = query.order_by(NCMR.id.desc())\
-            .offset((page - 1) * per_page)\
-            .limit(per_page)\
-            .all()
+        ncmrs = query.order_by(NCMR.id.desc())            .offset((page - 1) * per_page)            .limit(per_page)            .all()
 
-        data = []
-        for n in ncmrs:
-            capa_status = None
-
-            capas = [ca for ca in n.corrective_actions if ca.eight_d_number]
-            if capas:
-                latest_capa = sorted(capas, key=lambda x: x.id, reverse=True)[0]
-                capa_status = latest_capa.status
-
-            rework_count = 0
-            rework_status = None
-            if n.rework_requests:
-                rework_count = sum(len(req.executions) for req in n.rework_requests)
-                latest_rework = sorted(n.rework_requests, key=lambda x: x.id, reverse=True)[0]
-                rework_status = latest_rework.status
-
-            inspector_name = n.inspector.name if n.inspector else ""
-
-            item = {
-                "識別碼": n.id,
-                "單號": n.ncmr_number,
-                "日期": n.date.strftime('%Y-%m-%d') if n.date else "",
-                "來源": n.source,
-                "產品資訊": n.product_info,
-                "產品數量": format_value(n.quantity),
-                "材質": n.material,
-                "廠商": n.vendor,
-                "批號": n.batch_num,
-                "不良描述": n.description,
-                "不合格數量": format_value(n.defect_quantity),
-                "判定結果": n.result,
-                "狀態": n.status,
-                "不良原因大類": n.defect_category,
-                "不良原因細項": n.defect_detail,
-                "發現人員姓名": inspector_name,
-                "CAPA狀態": capa_status,
-                "重工執行次數": rework_count,
-                "重工狀態": rework_status
-            }
-            data.append(item)
-
+        data = [NCMRService._to_list_item(n) for n in ncmrs]
         return {"data": data, "total": total, "page": page, "per_page": per_page}
+
+    # 匯出欄位：(標題, 列表 dict 的鍵, 欄寬)
+    _EXPORT_COLUMNS = (
+        ('單號', '單號', 20),
+        ('日期', '日期', 12),
+        ('來源', '來源', 10),
+        ('廠商', '廠商', 18),
+        ('材質', '材質', 12),
+        ('規格', '產品資訊', 20),
+        ('批號', '批號', 16),
+        ('產品數量', '產品數量', 10),
+        ('不合格數量', '不合格數量', 11),
+        ('不良描述', '不良描述', 40),
+        ('不良原因大類', '不良原因大類', 14),
+        ('不良原因細項', '不良原因細項', 16),
+        ('判定結果', '判定結果', 12),
+        ('狀態', '狀態', 10),
+        ('發現人員', '發現人員姓名', 12),
+        ('CAPA狀態', 'CAPA狀態', 10),
+        ('重工執行次數', '重工執行次數', 12),
+        ('重工狀態', '重工狀態', 10),
+    )
+
+    @staticmethod
+    def export_ncmr_list(**filters: Any) -> BytesIO:
+        """依列表篩選條件匯出全部符合的 NCMR（不分頁，受 EXPORT_MAX_ROWS 限制）。"""
+        query = NCMRService._filtered_list_query(**filters)
+        ensure_export_size(query.order_by(None).count())
+        items = (NCMRService._to_list_item(n) for n in query.order_by(NCMR.id.desc()).all())
+        columns = NCMRService._EXPORT_COLUMNS
+        return build_list_workbook(
+            '不合格品清單',
+            [(title, width) for title, _, width in columns],
+            ([item.get(key) for _, key, _ in columns] for item in items),
+        )
 
     @staticmethod
     def add_ncmr(data: Dict[str, Any], *, actor_id: Optional[int] = None) -> str:

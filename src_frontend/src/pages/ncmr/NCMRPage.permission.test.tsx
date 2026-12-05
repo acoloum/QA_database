@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import NCMRPage from './NCMRPage';
 
 const authMock = vi.fn();
+const exportMutate = vi.fn();
 
 vi.mock('../../context/useAuth', () => ({ useAuth: () => authMock() }));
 vi.mock('../../hooks/useNCMR', () => ({
@@ -20,6 +21,9 @@ vi.mock('../../hooks/useNCMR', () => ({
   useDeleteNCMR: () => ({ mutateAsync: vi.fn() }),
   useCreateCAPA: () => ({ mutateAsync: vi.fn() }),
   useNCMRDetail: () => ({ data: null }),
+}));
+vi.mock('../../hooks/useListExport', () => ({
+  useListExport: () => ({ mutate: exportMutate, isPending: false }),
 }));
 vi.mock('../../components/ncmr/NCMRModal', () => ({ default: () => null }));
 vi.mock('../../components/ncmr/DispositionModal', () => ({
@@ -38,5 +42,22 @@ describe('NCMRPage 處置明細入口', () => {
     expect(result).toBeEnabled();
     fireEvent.click(result);
     expect(screen.getByRole('heading', { name: '唯讀處置明細' })).toBeInTheDocument();
+  });
+});
+
+describe('NCMRPage 匯出 Excel', () => {
+  it('依目前篩選條件匯出，不帶分頁參數', () => {
+    authMock.mockReturnValue({ hasPermission: () => true });
+    render(<MemoryRouter><NCMRPage /></MemoryRouter>);
+
+    // 第一個下拉選單是「來源」
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: '巡檢' } });
+    fireEvent.click(screen.getByRole('button', { name: /匯出 Excel/ }));
+
+    expect(exportMutate).toHaveBeenCalledTimes(1);
+    const filters = exportMutate.mock.calls[0][0];
+    expect(filters).toMatchObject({ source: '巡檢' });
+    expect(filters.page).toBeUndefined();
+    expect(filters.per_page).toBeUndefined();
   });
 });

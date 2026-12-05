@@ -15,6 +15,8 @@ import PermissionAction from '../../components/PermissionAction';
 import { useAuth } from '../../context/useAuth';
 import QueryErrorAlert from '../../components/common/QueryErrorAlert';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useListExport } from '../../hooks/useListExport';
+import ExportExcelButton from '../../components/common/ExportExcelButton';
 
 const EMPTY_FILTERS: NCMRListParams = {
     page: 1, per_page: 20,
@@ -52,6 +54,10 @@ const NCMRPage = () => {
 
     const deleteMutation = useDeleteNCMR();
     const createCAPAMutation = useCreateCAPA();
+
+    // 匯出沿用列表的篩選條件（已防抖），但不帶分頁參數
+    const exportMutation = useListExport<NCMRListParams>('/ncmr/export', '不合格品清單');
+    const exportFilters: NCMRListParams = { ...queryFilters, page: undefined, per_page: undefined };
 
     const [showModal, setShowModal] = useState(false);
     const [showDisposeModal, setShowDisposeModal] = useState(false);
@@ -143,6 +149,12 @@ const NCMRPage = () => {
                     <Button className="btn-back-home me-2" onClick={() => navigate('/')}>
                         <i className="bi bi-arrow-left"></i> 回首頁
                     </Button>
+                    <ExportExcelButton
+                        className="me-2"
+                        onClick={() => exportMutation.mutate(exportFilters)}
+                        isExporting={exportMutation.isPending}
+                        disabled={total === 0}
+                    />
                     <PermissionAction permission="ncmr.create"><Button variant="primary" onClick={() => { setEditId(null); setShowModal(true); }}>
                         <i className="bi bi-plus-lg"></i> 新增異常單
                     </Button></PermissionAction>

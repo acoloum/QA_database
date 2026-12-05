@@ -1,5 +1,6 @@
 """客訴服務 — 客訴 CRUD、應答時效、重複客訴偵測"""
 from datetime import datetime, date, timedelta, timezone
+from io import BytesIO
 from typing import List, Optional, Dict, Any
 from sqlalchemy import and_, func, text
 from ..extensions import db
@@ -7,10 +8,18 @@ from ..models import CorrectiveAction, CustomerComplaint, Inspector, ReworkReque
 from ..errors import APIError, NotFoundError
 from ..utils import acquire_number_lock, ilike_contains
 from .audit_service import AuditService
+from .list_export import build_list_workbook, ensure_export_size
 
 VALID_TYPES     = {'quality', 'warranty', 'field_failure'}
 VALID_STATUSES  = {'待處理', '處理中', '已結案'}
 VALID_SEVERITIES= {'Critical', 'Major', 'Minor'}
+
+# 客訴類型顯示名稱（與前端 useComplaint.ts 的 COMPLAINT_TYPE_LABELS 一致）
+COMPLAINT_TYPE_LABELS = {
+    'quality':       '品質客訴',
+    'warranty':      '保固申請',
+    'field_failure': '現場故障',
+}
 
 
 class ComplaintService:
@@ -123,6 +132,34 @@ class ComplaintService:
         page: int = 1,
         per_page: int = 20,
     ) -> Dict[str, Any]:
+        q = ComplaintService._filtered_list_query(
+            customer=customer, material=material, spec=spec, status=status,
+            complaint_type=complaint_type, date_from=date_from, date_to=date_to,
+            is_repeat=is_repeat,
+        )
+        total = q.count()
+        # 依開單順序排序：越新開立的單（識別碼越大）排在越上面，方便後續編輯
+        items = q.order_by(CustomerComplaint.id.desc())\
+                  .offset((page - 1) * per_page).limit(per_page).all()
+        return {
+            'data': [ComplaintService._to_dict(c) for c in items],
+            'total': total,
+            'page': page,
+            'per_page': per_page,
+        }
+
+    @staticmethod
+    def _filtered_list_query(
+        customer: Optional[str] = None,
+        material: Optional[str] = None,
+        spec: Optional[str] = None,
+        status: Optional[str] = None,
+        complaint_type: Optional[str] = None,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+        is_repeat: Optional[bool] = None,
+    ):
+        """列表與匯出共用的篩選查詢，兩者的結果集必須一致。"""
         q = CustomerComplaint.active_query()
         if customer:
             q = q.filter(ilike_contains(CustomerComplaint.customer, customer))
@@ -140,17 +177,56 @@ class ComplaintService:
             q = q.filter(CustomerComplaint.complaint_date <= date_to)
         if is_repeat is not None:
             q = q.filter_by(is_repeat=is_repeat)
+        return q
 
-        total = q.count()
-        # 依開單順序排序：越新開立的單（識別碼越大）排在越上面，方便後續編輯
-        items = q.order_by(CustomerComplaint.id.desc())\
-                  .offset((page - 1) * per_page).limit(per_page).all()
-        return {
-            'data': [ComplaintService._to_dict(c) for c in items],
-            'total': total,
-            'page': page,
-            'per_page': per_page,
-        }
+    # ── 匯出 ─────────────────────────────────────────────────
+    _EXPORT_COLUMNS = (
+        ('客訴單號', 20), ('客訴日期', 12), ('客戶', 18), ('材質', 12), ('規格', 20),
+        ('擠製編號', 18), ('客訴類型', 10), ('嚴重度', 9), ('不良類別', 14),
+        ('不良描述', 40), ('狀態', 9), ('重複客訴', 9), ('重複客訴參考單號', 20),
+        ('初步回覆期限', 13), ('初步回覆內容', 30), ('初步回覆日期', 17),
+        ('最終回覆期限', 13), ('最終回覆內容', 30), ('最終回覆日期', 17),
+        ('逾期天數', 9), ('關聯CAPA', 18),
+        ('失效裝置序號', 16), ('使用環境', 20), ('失效時數', 10), ('建立時間', 17),
+    )
+
+    @staticmethod
+    def export_list(**filters: Any) -> BytesIO:
+        """依列表篩選條件匯出全部符合的客訴（不分頁，受 EXPORT_MAX_ROWS 限制）。"""
+        q = ComplaintService._filtered_list_query(**filters)
+        ensure_export_size(q.count())
+        items = q.order_by(CustomerComplaint.id.desc()).all()
+
+        # 關聯 CAPA 以 8D 單號呈現；一次撈完避免逐列查詢
+        capa_ids = {c.related_capa_id for c in items if c.related_capa_id}
+        capa_no = dict(
+            db.session.query(CorrectiveAction.id, CorrectiveAction.eight_d_number)
+            .filter(CorrectiveAction.id.in_(capa_ids)).all()
+        ) if capa_ids else {}
+
+        today = date.today()
+
+        def row(c: CustomerComplaint) -> list:
+            # 逾期天數與列表 _to_dict 同一規則：只計未結案、以初步回覆期限為準
+            overdue = (
+                max(0, (today - c.initial_reply_deadline).days)
+                if c.initial_reply_deadline and c.status in ('待處理', '處理中') else 0
+            )
+            return [
+                c.complaint_no, c.complaint_date, c.customer, c.material, c.spec,
+                c.extrusion_nos or [],
+                COMPLAINT_TYPE_LABELS.get(c.complaint_type, c.complaint_type),
+                c.severity, c.defect_category, c.description, c.status,
+                bool(c.is_repeat), c.repeat_refs or [],
+                c.initial_reply_deadline, c.initial_reply, c.initial_reply_date,
+                c.final_reply_deadline, c.final_reply, c.final_reply_date,
+                overdue, capa_no.get(c.related_capa_id) if c.related_capa_id else None,
+                c.device_serial, c.usage_env, c.failure_hours, c.created_at,
+            ]
+
+        return build_list_workbook(
+            '客訴清單', ComplaintService._EXPORT_COLUMNS, (row(c) for c in items),
+        )
 
     # ── 取得明細 ─────────────────────────────────────────────
     @staticmethod

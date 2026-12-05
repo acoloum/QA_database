@@ -56,6 +56,20 @@ const readStableError = (payload: unknown, status?: number, response?: unknown):
     });
 };
 
+/**
+ * 下載類請求（responseType: 'blob'）失敗時，錯誤 envelope 也會被包成 Blob；
+ * 先還原成 JSON 物件，才能走正式錯誤契約並顯示後端訊息（例如匯出筆數超過上限）。
+ */
+const readBlobPayload = async (payload: unknown): Promise<unknown> => {
+    if (typeof Blob === 'undefined' || !(payload instanceof Blob)) return payload;
+    if (!payload.type.includes('json')) return payload;
+    try {
+        return JSON.parse(await payload.text());
+    } catch {
+        return payload;
+    }
+};
+
 // 請求攔截器：自動帶入 Token
 api.interceptors.request.use(
     (config) => {
@@ -73,8 +87,14 @@ api.interceptors.request.use(
 // 回應攔截器：處理錯誤
 api.interceptors.response.use(
     (response) => response,
-    (error) => {
-        const { response } = error;
+    async (error) => {
+        let { response } = error;
+        if (response) {
+            const payload = await readBlobPayload(response.data);
+            if (payload !== response.data) {
+                response = { ...response, data: payload };
+            }
+        }
 
         // 1. 只有 401 代表登入失效；403 仍保留 token 供 caller 顯示權限錯誤。
         if (response && response.status === 401) {
