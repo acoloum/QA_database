@@ -7,6 +7,7 @@ export const PERMISSION_GROUPS: { label: string; perms: { key: string; label: st
       { key: 'ncmr.edit_own', label: '編輯（自己）' },
       { key: 'ncmr.edit', label: '編輯（所有）' },
       { key: 'ncmr.delete', label: '刪除' },
+      { key: 'ncmr.disposition', label: '處置' },
     ],
   },
   {
@@ -84,6 +85,7 @@ export const PERMISSION_GROUPS: { label: string; perms: { key: string; label: st
   {
     label: '任務',
     perms: [
+      { key: 'task.view', label: '查看' },
       { key: 'task.create', label: '建立' },
       { key: 'task.edit', label: '編輯 / 狀態' },
       { key: 'task.delete', label: '刪除' },
@@ -92,8 +94,11 @@ export const PERMISSION_GROUPS: { label: string; perms: { key: string; label: st
   {
     label: '廠商 / 報表 / 管理',
     perms: [
+      { key: 'vendor.view', label: '廠商查看' },
       { key: 'vendor.manage', label: '廠商管理' },
+      { key: 'tolerance.view', label: '公差查看' },
       { key: 'tolerance.manage', label: '公差管理' },
+      { key: 'analytics.view', label: '品質分析查看' },
       { key: 'report.view', label: '報表查看' },
       { key: 'user.manage', label: '使用者管理' },
     ],
@@ -101,6 +106,7 @@ export const PERMISSION_GROUPS: { label: string; perms: { key: string; label: st
   {
     label: '機械性質',
     perms: [
+      { key: 'mechanical.view', label: '查看' },
       { key: 'mechanical.create', label: '建立' },
       { key: 'mechanical.edit', label: '編輯' },
       { key: 'mechanical.delete', label: '刪除' },
