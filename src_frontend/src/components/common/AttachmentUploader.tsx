@@ -2,7 +2,7 @@ import { useRef, useState, useCallback } from 'react';
 import { Button, ProgressBar, Badge } from 'react-bootstrap';
 import { useUploadAttachment } from '../../hooks/useAttachment';
 
-const ALLOWED_TYPES = [
+const DEFAULT_ALLOWED_TYPES = [
     'image/jpeg', 'image/png', 'image/gif',
     'application/pdf',
     'application/msword',
@@ -13,13 +13,31 @@ const ALLOWED_TYPES = [
     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     'text/plain', 'text/csv',
 ];
+const DEFAULT_TYPE_LABELS = ['JPG', 'PNG', 'PDF', 'Word', 'Excel', 'PPT', 'TXT', 'CSV'];
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
+
+const validateFile = (file: File, allowedTypes: string[], typeLabels: string[]): string | null => {
+    if (!allowedTypes.includes(file.type)) {
+        return `不支援的檔案類型：${file.name}（僅接受 ${typeLabels.join('/')}）`;
+    }
+    if (file.size > MAX_SIZE) {
+        return `檔案過大：${file.name}（上限 10 MB）`;
+    }
+    return null;
+};
 
 interface AttachmentUploaderProps {
     entityType: string;
     entityId: number;
     dStep?: string;
     disabled?: boolean;
+    /** 收窄可上傳的 MIME 類型（需與後端該實體的白名單一致）；未給則沿用共用白名單 */
+    allowedTypes?: string[];
+    /** 顯示給使用者的類型標籤，與 allowedTypes 對應 */
+    typeLabels?: string[];
+    /** 只顯示一顆上傳按鍵（不含拖曳區），適合放在表單中 */
+    compact?: boolean;
+    buttonLabel?: string;
 }
 
 const AttachmentUploader = ({
@@ -27,6 +45,10 @@ const AttachmentUploader = ({
     entityId,
     dStep,
     disabled = false,
+    allowedTypes = DEFAULT_ALLOWED_TYPES,
+    typeLabels = DEFAULT_TYPE_LABELS,
+    compact = false,
+    buttonLabel = '選擇檔案',
 }: AttachmentUploaderProps) => {
     const inputRef  = useRef<HTMLInputElement>(null);
     const [dragging, setDragging]   = useState(false);
@@ -35,19 +57,9 @@ const AttachmentUploader = ({
 
     const uploadMutation = useUploadAttachment();
 
-    const validate = (file: File): string | null => {
-        if (!ALLOWED_TYPES.includes(file.type)) {
-            return `不支援的檔案類型：${file.name}（僅接受 JPG/PNG/PDF/Word/Excel/PPT/TXT/CSV）`;
-        }
-        if (file.size > MAX_SIZE) {
-            return `檔案過大：${file.name}（上限 10 MB）`;
-        }
-        return null;
-    };
-
     const handleUpload = useCallback(
         async (file: File) => {
-            const err = validate(file);
+            const err = validateFile(file, allowedTypes, typeLabels);
             if (err) {
                 setFileError(err);
                 return;
@@ -68,7 +80,7 @@ const AttachmentUploader = ({
                 setTimeout(() => setProgress(null), 800);
             }
         },
-        [entityType, entityId, dStep, uploadMutation],
+        [entityType, entityId, dStep, uploadMutation, allowedTypes, typeLabels],
     );
 
     const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -89,6 +101,40 @@ const AttachmentUploader = ({
         [handleUpload],
     );
 
+    const fileInput = (
+        <input
+            ref={inputRef}
+            type="file"
+            className="d-none"
+            accept={allowedTypes.join(',')}
+            onChange={onFileChange}
+            disabled={disabled}
+            data-testid="attachment-file-input"
+        />
+    );
+
+    if (compact) {
+        const uploading = uploadMutation.isPending;
+        return (
+            <div>
+                {fileInput}
+                <Button
+                    variant="outline-primary"
+                    size="sm"
+                    disabled={disabled || uploading}
+                    onClick={() => inputRef.current?.click()}
+                >
+                    <i className="bi bi-upload me-1" />
+                    {uploading ? '上傳中…' : buttonLabel}
+                </Button>
+                <span className="small text-muted ms-2">
+                    {typeLabels.join(' / ')}，單檔 ≤ 10 MB
+                </span>
+                {fileError && <div className="mt-1 text-danger small">{fileError}</div>}
+            </div>
+        );
+    }
+
     return (
         <div
             className={`border rounded p-3 text-center ${dragging ? 'border-primary bg-light' : 'border-dashed'}`}
@@ -98,13 +144,7 @@ const AttachmentUploader = ({
             onDrop={disabled ? undefined : onDrop}
             onClick={() => !disabled && inputRef.current?.click()}
         >
-            <input
-                ref={inputRef}
-                type="file"
-                className="d-none"
-                onChange={onFileChange}
-                disabled={disabled}
-            />
+            {fileInput}
             <div className="mb-1">
                 <i className="bi bi-cloud-upload fs-3 text-secondary" />
             </div>
@@ -113,7 +153,7 @@ const AttachmentUploader = ({
                 <span className="text-primary text-decoration-underline">點此選擇</span>
             </div>
             <div className="mt-1">
-                {(['JPG', 'PNG', 'PDF', 'Word', 'Excel', 'PPT', 'TXT', 'CSV'] as string[]).map(t => (
+                {typeLabels.map(t => (
                     <Badge bg="light" text="secondary" className="me-1" key={t}>{t}</Badge>
                 ))}
                 <Badge bg="light" text="secondary">≤ 10 MB</Badge>
@@ -139,7 +179,7 @@ const AttachmentUploader = ({
                     className="mt-2"
                     onClick={e => { e.stopPropagation(); inputRef.current?.click(); }}
                 >
-                    選擇檔案
+                    {buttonLabel}
                 </Button>
             )}
         </div>

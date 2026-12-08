@@ -8,6 +8,7 @@ from ..utils import bounded_int, format_value, ilike_contains
 from . import list_export
 from .tolerance_export import build_tolerance_workbook
 from .tolerance_recompute import after_vendor_tolerance_change
+from .attachment_service import AttachmentService
 
 
 class ToleranceService:
@@ -184,20 +185,24 @@ class ToleranceService:
 
     @staticmethod
     def delete_tolerance(tolerance_id: int, user_id=None) -> bool:
+        attachment_paths: List[str] = []
         try:
             t = db.session.get(VendorToleranceMain, tolerance_id)
             if t:
                 # 先記下範圍再刪；刪掉之後這筆的材質／廠商就取不到了
                 scope = (t.material, t.vendor_id)
+                # 廠商圖面／規格附件與主檔同交易刪除，提交後再清實體檔
+                attachment_paths = AttachmentService.detach_entity('tolerance', tolerance_id)
                 db.session.delete(t)
                 db.session.flush()
                 after_vendor_tolerance_change(
                     [scope], user_id=user_id, tolerance_id=tolerance_id)
                 db.session.commit()
-            return True
-        except Exception as e:
+        except Exception:
             db.session.rollback()
             raise
+        AttachmentService.remove_stored_files(attachment_paths)
+        return True
 
     @staticmethod
     def get_options() -> Dict[str, Any]:

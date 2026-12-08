@@ -10,6 +10,7 @@ from ..models import (
     Attachment,
     EquipmentCalibrationRecord,
     MeasurementEquipment,
+    VendorToleranceMain,
 )
 from ..utils import log_audit
 from .msa_errors import (
@@ -46,6 +47,15 @@ VALID_ENTITY_TYPES = {
     'pyrometry',
     'measurement_equipment',
     'equipment_calibration',
+    'tolerance',
+}
+# 個別實體類型再收窄的檔案白名單：(副檔名, MIME)；未列出者沿用全域白名單
+ENTITY_ALLOWED_FILE_TYPES = {
+    # 公差管理只放廠商圖面／規格，限 PDF 與圖片
+    'tolerance': (
+        {'pdf', 'jpg', 'jpeg', 'png', 'gif'},
+        {'application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/gif'},
+    ),
 }
 MSA_ATTACHMENT_ENTITY_TYPES = {
     'measurement_equipment',
@@ -74,13 +84,17 @@ def _get_storage():
 class AttachmentService:
 
     @staticmethod
-    def _allowed_file(file: FileStorage) -> tuple[bool, str]:
+    def _allowed_file(file: FileStorage, entity_type: Optional[str] = None) -> tuple[bool, str]:
+        allowed_exts, allowed_mimes = ENTITY_ALLOWED_FILE_TYPES.get(
+            entity_type or '',
+            (ALLOWED_EXTENSIONS, ALLOWED_MIME_TYPES),
+        )
         filename = file.filename or ''
         ext = filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
-        if ext not in ALLOWED_EXTENSIONS:
-            return False, f'不允許的檔案類型 .{ext}，允許類型：{", ".join(sorted(ALLOWED_EXTENSIONS))}'
+        if ext not in allowed_exts:
+            return False, f'不允許的檔案類型 .{ext}，允許類型：{", ".join(sorted(allowed_exts))}'
         mimetype = (file.mimetype or '').lower()
-        if mimetype and mimetype not in ALLOWED_MIME_TYPES:
+        if mimetype and mimetype not in allowed_mimes:
             return False, f'不允許的 MIME 類型 {mimetype}'
         file.seek(0, 2)
         size = file.tell()
@@ -109,7 +123,11 @@ class AttachmentService:
                 entity_id,
                 for_write=True,
             )
-        ok, msg = AttachmentService._allowed_file(file)
+        elif entity_type == 'tolerance':
+            # 先確認公差資料存在，避免存下找不到主檔的孤兒附件
+            if db.session.get(VendorToleranceMain, entity_id) is None:
+                raise ValueError('找不到附件所屬的公差資料')
+        ok, msg = AttachmentService._allowed_file(file, entity_type)
         if not ok:
             if is_msa:
                 raise MsaValidationError(
@@ -238,6 +256,32 @@ class AttachmentService:
             q = q.filter_by(d_step=d_step)
         q = q.order_by(Attachment.d_step.asc().nullsfirst(), Attachment.uploaded_at.asc())
         return [AttachmentService._to_dict(a) for a in q.all()]
+
+    @staticmethod
+    def detach_entity(entity_type: str, entity_id: int) -> List[str]:
+        """在呼叫端的交易內刪除某實體的所有附件資料列，回傳待清除的檔案路徑。
+
+        不 commit：由呼叫端與主檔刪除放在同一個交易，提交成功後再呼叫
+        remove_stored_files() 清實體檔，避免交易回滾時檔案已先被刪掉。
+        """
+        attachments = Attachment.query.filter_by(
+            entity_type=entity_type,
+            entity_id=entity_id,
+        ).all()
+        paths = [att.file_path for att in attachments]
+        for att in attachments:
+            db.session.delete(att)
+        return paths
+
+    @staticmethod
+    def remove_stored_files(paths: List[str]) -> None:
+        """盡力清除實體檔；失敗只記警告，不影響已提交的資料庫異動。"""
+        storage = _get_storage()
+        for rel_path in paths:
+            try:
+                storage.delete(rel_path)
+            except Exception:
+                current_app.logger.warning('附件實體檔清除失敗，留下孤兒檔：%s', rel_path, exc_info=True)
 
     @staticmethod
     def get_file_path(att_id: int) -> Optional[str]:

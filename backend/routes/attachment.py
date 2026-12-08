@@ -28,6 +28,11 @@ _ENTITY_PERMISSION_PREFIX = {
     'pyrometry': 'pyrometry',
     'measurement_equipment': 'msa',
     'equipment_calibration': 'msa',
+    'tolerance': 'tolerance',
+}
+# 寫入（上傳／刪除）所需的權限動作；未列出者為 '<prefix>.edit'
+_ENTITY_EDIT_ACTION = {
+    'tolerance': 'manage',
 }
 
 
@@ -63,9 +68,10 @@ def _has_entity_permission(current_user, entity_type: str, action: str) -> bool:
     role = Role.query.filter_by(code=role_code).first() if role_code else None
     if not role:
         return False
-    if action == 'view' and role.has_permission(f'{prefix}.edit'):
-        return True
-    return role.has_permission(f'{prefix}.{action}')
+    edit_permission = f'{prefix}.{_ENTITY_EDIT_ACTION.get(entity_type, "edit")}'
+    if action == 'edit':
+        return role.has_permission(edit_permission)
+    return role.has_permission(edit_permission) or role.has_permission(f'{prefix}.view')
 
 
 def _require_entity_permission(current_user, entity_type: str, action: str):
@@ -166,6 +172,7 @@ def _missing_attachment_error(att_id: int):
 @require_permissions(
     'capa.edit', 'task.edit', 'complaint.edit', 'pyrometry.edit',
     'msa.manage', 'calibration.execute', 'calibration.manage',
+    'tolerance.manage',
     mode='any',
 )
 def upload_attachment(current_user):
@@ -332,6 +339,7 @@ def download_attachment(current_user, att_id: int):
 @require_permissions(
     'capa.edit', 'task.edit', 'complaint.edit', 'pyrometry.edit',
     'msa.manage', 'calibration.execute', 'calibration.manage',
+    'tolerance.manage',
     mode='any',
 )
 def delete_attachment(current_user, att_id: int):

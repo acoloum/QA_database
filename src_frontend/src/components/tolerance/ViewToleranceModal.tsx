@@ -1,5 +1,6 @@
 import { Modal, Button, Row, Col, Table } from 'react-bootstrap';
 import { useToleranceDetail } from '../../hooks/useTolerance';
+import ToleranceAttachments from './ToleranceAttachments';
 
 interface ViewToleranceModalProps {
     show: boolean;
@@ -63,6 +64,8 @@ const ViewToleranceModal = ({ show, handleClose, viewId }: ViewToleranceModalPro
                                 </Col>
                             </Row>
                         </div>
+
+                        <ToleranceAttachments toleranceId={viewId} />
 
                         <h5 className="mb-2"><i className="bi bi-list"></i> 公差明細</h5>
 

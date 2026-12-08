@@ -13,6 +13,7 @@ import {
     type ToleranceDetailRow,
 } from './toleranceFormUtils';
 import ToleranceDetailTable from './ToleranceDetailTable';
+import ToleranceAttachments from './ToleranceAttachments';
 import { formatLocalDate } from '../../utils/dateUtils';
 
 interface ToleranceModalProps {
@@ -200,6 +201,8 @@ const ToleranceModal = ({ show, handleClose, onSuccess, editId, vendors }: Toler
                                 <Col md={12}><Form.Label>備註</Form.Label><Form.Control value={remark} onChange={e => setRemark(e.target.value)} /></Col>
                             </Row>
                         </div>
+
+                        <ToleranceAttachments toleranceId={editId} editable />
 
                         <ToleranceDetailTable
                             details={details}
