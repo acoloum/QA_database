@@ -133,7 +133,8 @@ def test_tolerance_detail_roundtrips_characteristic_class(app, db_session):
 # 匯出：現場查詢用的公差一覽（每家廠商一個分頁、一個產品一列）
 # ---------------------------------------------------------------------------
 from backend.services.tolerance_export import (  # noqa: E402
-    GENERAL_SPEC_LABEL, INDEX_SHEET_NAME, SHARED_SHEET_NAME, LimitText, describe_limit,
+    GENERAL_SPEC_LABEL, INDEX_SHEET_NAME, SHARED_SHEET_NAME, LimitText, _page_summary, _paginate,
+    describe_limit,
 )
 
 
@@ -215,7 +216,8 @@ def test_export_splits_vendors_into_sheets_with_index(app, db_session):
         # 目錄在最前，產品多的廠商排前面，共用公差放最後
         assert workbook.sheetnames == [INDEX_SHEET_NAME, '廠商甲', '廠商乙', SHARED_SHEET_NAME]
         index = workbook[INDEX_SHEET_NAME]
-        links = {c.value: c.hyperlink.location for row in index.iter_rows() for c in row if c.hyperlink}
+        links = {c.value: c.hyperlink.location for row in index.iter_rows() for c in row
+                 if c.hyperlink and isinstance(c.value, str)}
         assert links == {
             '廠商甲': "'廠商甲'!A1",
             '廠商乙': "'廠商乙'!A1",
@@ -249,9 +251,85 @@ def test_export_is_print_ready(app, db_session):
         sheet = _export_workbook()['廠商甲']
 
         assert sheet.page_setup.orientation == 'landscape'
-        assert sheet.page_setup.fitToWidth == 1
+        # 固定縮放比例（不用「寬度縮成一頁」），分頁位置才能預先算好
+        assert 10 <= sheet.page_setup.scale <= 100
+        assert not sheet.sheet_properties.pageSetUpPr.fitToPage
         assert sheet.print_title_rows == '$3:$3'
         assert sheet.freeze_panes == 'C4'
+
+
+def test_export_index_lists_page_numbers_matching_footers(app, db_session):
+    """目錄自己占第 1 頁，各廠商分頁依序接續；分頁的起始頁碼與頁尾都要和目錄一致。"""
+    with app.app_context():
+        _seed_export_fixture(db_session)
+
+        workbook = _export_workbook()
+        index = workbook[INDEX_SHEET_NAME]
+
+        entries = [r for r in _sheet_rows(index) if isinstance(r[2], int)]
+        assert [(r[0], r[1], r[2]) for r in entries] == [
+            ('廠商甲', 2, 2), ('廠商乙', 1, 3), (SHARED_SHEET_NAME, 1, 4),
+        ]
+        assert entries[0][3] == f'6061：{GENERAL_SPEC_LABEL} ～ 10*2（2 筆）'
+        assert entries[1][3] == '6063：20*3'
+        for title, first_page in (('廠商甲', 2), ('廠商乙', 3), (SHARED_SHEET_NAME, 4)):
+            sheet = workbook[title]
+            assert sheet.page_setup.firstPageNumber == first_page
+            assert sheet.page_setup.useFirstPageNumber
+            assert sheet.oddFooter.center.text == '第 &P 頁／共 4 頁'
+        assert index.page_setup.firstPageNumber == 1
+
+
+def test_export_splits_long_vendor_into_pages_listed_in_index(app, db_session):
+    """產品多的廠商跨多頁：手動分頁、目錄逐頁列出頁碼與該頁的規格範圍，點頁碼跳到該頁第一列。"""
+    with app.app_context():
+        vendor = Vendor(name='大廠')
+        db_session.add(vendor)
+        db_session.flush()
+        for n in range(1, 41):
+            main = VendorToleranceMain(material='6061', spec=f'{n}*2', vendor_id=vendor.id)
+            db_session.add(main)
+            db_session.flush()
+            db_session.add(VendorToleranceDetail(main_id=main.id, item='外徑', std_val=n,
+                                                 tolerance_min=-0.1, tolerance_max=0.1, unit='mm'))
+        db_session.commit()
+
+        workbook = _export_workbook()
+        sheet = workbook['大廠']
+        index = workbook[INDEX_SHEET_NAME]
+
+        breaks = [b.id for b in sheet.row_breaks.brk]
+        assert len(breaks) >= 2
+        page_count = len(breaks) + 1
+        page_cells = [c for row in index.iter_rows(min_col=3, max_col=3) for c in row
+                      if isinstance(c.value, int)]
+        assert [c.value for c in page_cells] == list(range(2, 2 + page_count))
+        # 第 1 頁連到分頁開頭，之後各頁連到該頁第一筆資料列（上一頁分頁位置的下一列）
+        targets = [c.hyperlink.location for c in page_cells]
+        assert targets == ["'大廠'!A1"] + [f"'大廠'!A{b + 1}" for b in breaks]
+        texts = [index.cell(row=c.row, column=4).value for c in page_cells]
+        assert texts[0].startswith('6061：1*2 ～ ')
+        assert texts[-1].endswith(' ～ 40*2' + f'（{40 - (breaks[-1] - 3)} 筆）')
+        # 每頁的筆數加總等於產品數
+        assert sum(int(t.rsplit('（', 1)[1].split(' ')[0]) for t in texts) == 40
+        assert sheet.oddFooter.center.text == f'第 &P 頁／共 {1 + page_count} 頁'
+
+
+def test_paginate_fills_each_page_up_to_capacity():
+    assert _paginate([10, 10, 10, 10, 10], first_capacity=25, rest_capacity=30) == [[0, 1], [2, 3, 4]]
+    # 單列超過一頁高時自成一頁，不會產生空白頁
+    assert _paginate([50, 10], first_capacity=25, rest_capacity=30) == [[0], [1]]
+    assert _paginate([], first_capacity=25, rest_capacity=30) == [[]]
+
+
+def test_page_summary_groups_specs_by_material():
+    products = [('6061', '10*2'), ('6061', '12*2'), ('6061', '15*2'), ('6063', '20*3'),
+                ('', GENERAL_SPEC_LABEL), ('', GENERAL_SPEC_LABEL)]
+    assert _page_summary(products) == (
+        '6061：10*2 ～ 15*2（3 筆）\n'
+        '6063：20*3\n'
+        f'（未填材質）：{GENERAL_SPEC_LABEL}（2 筆）'
+    )
 
 
 def test_export_applies_vendor_filter(app, db_session):
