@@ -5,6 +5,7 @@ from io import BytesIO
 import pytest
 
 from backend.models import Attachment, Role, User, VendorToleranceMain
+from backend.services.attachment_service import _display_filename
 from backend.services.tolerance_service import ToleranceService
 from backend.storage.local import LocalStorage
 from backend.utils import generate_token, hash_password
@@ -74,6 +75,56 @@ def test_tolerance_manage_can_upload_pdf_and_images(
     body = response.get_json()
     assert body["entity_type"] == "tolerance"
     assert body["entity_id"] == tolerance_id
+
+
+@pytest.mark.parametrize(
+    ("uploaded", "expected"),
+    [
+        # 中文檔名不得被吃掉（secure_filename 會把非 ASCII 字元全部刪除）
+        ("速聯-39X33.4.pdf", "速聯-39X33.4.pdf"),
+        # 全中文主檔名也要保留，且副檔名不可消失
+        ("圖面.pdf", "圖面.pdf"),
+        # 只保留檔名本身，不得帶入路徑
+        ("../../etc/速聯.pdf", "速聯.pdf"),
+        # 控制字元與 Windows 不允許的字元要移除／取代
+        ("速\x00聯:圖?.pdf", "速聯_圖_.pdf"),
+    ],
+)
+def test_tolerance_upload_keeps_chinese_display_name(
+    client, storage, tolerance_headers, tolerance_id, uploaded, expected,
+):
+    response = _upload(client, tolerance_headers("tol_manage"), tolerance_id, uploaded)
+
+    assert response.status_code == 201, response.get_json()
+    body = response.get_json()
+    assert body["file_name"] == expected
+    # 實體檔仍以 UUID 命名，只保留白名單內的副檔名
+    assert body["file_path"].endswith(".pdf")
+    assert "速聯" not in body["file_path"]
+
+    downloaded = client.get(
+        f"/api/attachments/{body['id']}/download",
+        headers=tolerance_headers("tol_manage"),
+    )
+    assert downloaded.status_code == 200
+    assert "filename*=UTF-8''" in downloaded.headers["Content-Disposition"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        # 舊瀏覽器送的 Windows 完整路徑（multipart 測試客戶端會吃掉反斜線，故直接測函式）
+        ("C:\\SCAN\\速聯-39X33.4.pdf", "速聯-39X33.4.pdf"),
+        # RTL 覆寫字元可把「gpj.pdf」偽裝成看似 .jpg 的名稱
+        ("圖\u202egpj.pdf", "圖gpj.pdf"),
+        ("  .速聯.pdf. ", "速聯.pdf"),
+        ("", "unnamed"),
+        (None, "unnamed"),
+        ("...", "unnamed"),
+    ],
+)
+def test_display_filename_cleans_without_dropping_chinese(raw, expected):
+    assert _display_filename(raw) == expected
 
 
 @pytest.mark.parametrize("filename", ["spec.xlsx", "notes.txt", "spec.docx"])

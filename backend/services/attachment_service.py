@@ -1,9 +1,9 @@
 """附件服務 — 共用附件上傳、查詢、下載、刪除"""
 import os
+import unicodedata
 import uuid
 from typing import List, Optional, Dict, Any
 from werkzeug.datastructures import FileStorage
-from werkzeug.utils import secure_filename
 from flask import current_app
 from ..extensions import db
 from ..models import (
@@ -79,6 +79,32 @@ CALIBRATION_ATTACHMENT_TYPES = {
 def _get_storage():
     """取得目前 app 設定的儲存後端"""
     return current_app.config['STORAGE']
+
+
+# Windows 檔名不允許的字元；下載時瀏覽器會用這個名字存檔，先換成底線
+_FILENAME_RESERVED_CHARS = set('<>:"|?*')
+
+
+def _display_filename(raw: Optional[str]) -> str:
+    """整理上傳檔名，作為顯示與下載用名稱。
+
+    不可用 werkzeug 的 secure_filename：它會刪掉所有非 ASCII 字元，
+    「速聯-39X33.4.pdf」會變成「-39X33.4.pdf」，「圖面.pdf」更只剩「pdf」。
+    實體檔一律以 UUID 存放（見 upload），此名稱不會進入檔案路徑，
+    因此只需去掉路徑部分、控制字元與 Windows 保留字元即可保留中文。
+    """
+    name = unicodedata.normalize('NFC', raw or '')
+    # 舊瀏覽器會送出完整路徑，兩種分隔符號都只取最後一段
+    name = name.replace('\\', '/').rsplit('/', 1)[-1]
+    cleaned = []
+    for ch in name:
+        # Cc：控制字元（含 NUL）；Cf：格式字元（如可偽裝副檔名的 RTL 覆寫）
+        if unicodedata.category(ch) in ('Cc', 'Cf'):
+            continue
+        cleaned.append('_' if ch in _FILENAME_RESERVED_CHARS else ch)
+    # 前後空白與點號在 Windows 存檔時會出問題，一併去掉
+    name = ''.join(cleaned).strip().strip('.').strip()
+    return name or 'unnamed'
 
 
 class AttachmentService:
@@ -157,9 +183,7 @@ class AttachmentService:
                     },
                 )
 
-        original = secure_filename(file.filename or 'unnamed')
-        if not original:
-            original = 'unnamed'
+        original = _display_filename(file.filename)
         if len(original) > 255:
             if is_msa:
                 raise MsaValidationError(
