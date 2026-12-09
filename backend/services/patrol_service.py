@@ -25,6 +25,7 @@ from ..utils import (
     validate_patrol_data,
     handle_db_error,
     log_audit,
+    parse_spec_nominals,
 )
 
 # 匯出逐批取回的筆數；與出貨匯出採同一節奏
@@ -296,6 +297,27 @@ class PatrolService:
             return None
 
     @staticmethod
+    def _resolve_limits(tol: dict, nominal: Optional[float]) -> tuple:
+        """
+        由一筆公差明細推算 (下限, 上限)，無界限的一側為 None。
+
+        有相對公差（公差上/下限）且算得出標準值時，一律以「標準值 ± 公差」判定；
+        此時同列的尺寸上/下限是「適用尺寸範圍」（見 tolerance_export），不是判定界限。
+        曾因任一尺寸界限有值就改走絕對界限，使「厚度 +0.15/-0.05、尺寸上限 4.0」
+        只剩上限 4.0，低於下限的厚度不再判超差。
+        沒有相對公差或算不出標準值時，才以尺寸上/下限作絕對界限。
+        """
+        tol_min = tol.get('公差下限')
+        tol_max = tol.get('公差上限')
+        std_val = tol.get('標準值') or nominal
+        if std_val is not None and (tol_min is not None or tol_max is not None):
+            return (
+                std_val - abs(tol_min) if tol_min is not None else None,
+                std_val + abs(tol_max) if tol_max is not None else None,
+            )
+        return tol.get('尺寸下限'), tol.get('尺寸上限')
+
+    @staticmethod
     def _compute_is_ng(details: list, material: str, spec: str, customer_id,
                        tol_result: dict = None) -> bool:
         """
@@ -316,32 +338,13 @@ class PatrolService:
             return False
         tol_map = {t['項目']: t for t in result.get('tolerances', [])}
 
-        # 從規格解析標準值（如 "85*2.8" → {外徑:85, 厚度:2.8}）
-        spec_nominal: dict = {}
-        if spec:
-            parts = (spec or '').replace('×', '*').replace('x', '*').replace('X', '*').split('*')
-            try:
-                if len(parts) >= 1:
-                    spec_nominal['外徑'] = float(parts[0])
-                if len(parts) >= 2:
-                    spec_nominal['厚度'] = float(parts[1])
-            except ValueError:
-                pass
+        # 從規格解析標準值（如 "85*2.8" → {外徑:85, 厚度:2.8}），與前端 parseSpec 同一套規則
+        spec_nominal = parse_spec_nominals(spec)
 
         for d in details:
             tol = tol_map.get(d.item)
             if tol:
-                dim_min = tol.get('尺寸下限')
-                dim_max = tol.get('尺寸上限')
-                if dim_min is None and dim_max is None:
-                    std_val = tol.get('標準值') or spec_nominal.get(d.item)
-                    tol_min = tol.get('公差下限')
-                    tol_max = tol.get('公差上限')
-                    if std_val is not None:
-                        if tol_min is not None:
-                            dim_min = std_val - abs(tol_min)
-                        if tol_max is not None:
-                            dim_max = std_val + abs(tol_max)
+                dim_min, dim_max = PatrolService._resolve_limits(tol, spec_nominal.get(d.item))
                 for val in [
                     float(d.min_val) if d.min_val is not None else None,
                     float(d.max_val) if d.max_val is not None else None,
@@ -548,22 +551,18 @@ class PatrolService:
         pagination = query.paginate(page=page, per_page=per_page, error_out=False)
 
         # --- 批次查詢押出公差（以避免 N+1） ---
-        # 延遲匯入以避免循環依賴（patrol_service ↔ extrusion_tolerance_service）
-        from ..services.extrusion_tolerance_service import ExtrusionToleranceService
-
+        # 同一組（材質, 規格, 客戶）只查一次，再交給 _compute_is_ng 共用同一套判定規則
         unique_combos = {
             (patrol_item.material or '', patrol_item.spec or '', patrol_item.customer_id)
             for patrol_item, *_ in pagination.items
             if patrol_item.material
         }
 
-        tol_cache: dict = {}
-        for mat, sp, vid in unique_combos:
-            result = ExtrusionToleranceService.check({'material': mat, 'spec': sp, 'vendor_id': vid})
-            if result.get('found'):
-                tol_cache[(mat, sp, vid)] = {t['項目']: t for t in result.get('tolerances', [])}
-            else:
-                tol_cache[(mat, sp, vid)] = None
+        tol_cache: dict = {
+            (mat, sp, vid): ExtrusionToleranceService.check(
+                {'material': mat, 'spec': sp, 'vendor_id': vid})
+            for mat, sp, vid in unique_combos
+        }
 
         data = []
         for item in pagination.items:
@@ -572,88 +571,11 @@ class PatrolService:
             # --- NG 計算 ---
             mat = patrol.material or ''
             sp = patrol.spec or ''
-            tol_map = tol_cache.get((mat, sp, patrol.customer_id)) if mat else None
-            tol_found = tol_map is not None
-            is_ng = False
-
-            if tol_found:
-                # 從規格字串解析標準值（如 "85*2.8" → {'外徑': 85.0, '厚度': 2.8}）
-                # 供無標準值的相對公差記錄使用
-                spec_nominal: dict = {}
-                if sp:
-                    parts = sp.replace('×', '*').replace('x', '*').replace('X', '*').split('*')
-                    try:
-                        if len(parts) >= 1:
-                            spec_nominal['外徑'] = float(parts[0])
-                        if len(parts) >= 2:
-                            spec_nominal['厚度'] = float(parts[1])
-                    except ValueError:
-                        pass
-
-                for d in patrol.details:
-                    tol = tol_map.get(d.item)
-                    if tol:
-                        # 優先使用尺寸下限/尺寸上限（絕對限制），其次使用公差下限/公差上限（相對限制）
-                        dim_min = tol.get('尺寸下限')
-                        dim_max = tol.get('尺寸上限')
-
-                        # 如果沒有尺寸下限/上限，則從標準值和公差計算
-                        # 標準值優先使用公差記錄本身，否則 fallback 到規格解析值
-                        if dim_min is None and dim_max is None:
-                            std_val = tol.get('標準值') or spec_nominal.get(d.item)
-                            tol_min = tol.get('公差下限')
-                            tol_max = tol.get('公差上限')
-                            if std_val is not None:
-                                if tol_min is not None:
-                                    dim_min = std_val - abs(tol_min)
-                                if tol_max is not None:
-                                    dim_max = std_val + abs(tol_max)
-
-                        # 進行 NG 判斷
-                        for val in [
-                            float(d.min_val) if d.min_val is not None else None,
-                            float(d.max_val) if d.max_val is not None else None,
-                        ]:
-                            if val is None:
-                                continue
-                            if dim_min is not None and val < dim_min:
-                                is_ng = True
-                            if dim_max is not None and val > dim_max:
-                                is_ng = True
-
-                    # 同心度：厚度行的 max_val - min_val 與同心度公差比對
-                    if d.item == '厚度' and d.min_val is not None and d.max_val is not None:
-                        conc_tol = tol_map.get('同心度')
-                        if conc_tol:
-                            # 優先使用尺寸下限/尺寸上限
-                            conc_dim_min = conc_tol.get('尺寸下限')
-                            conc_dim_max = conc_tol.get('尺寸上限')
-
-                            if conc_dim_min is None and conc_dim_max is None:
-                                std_val = conc_tol.get('標準值')
-                                tol_min = conc_tol.get('公差下限')
-                                tol_max = conc_tol.get('公差上限')
-                                if std_val is not None:
-                                    if tol_min is not None:
-                                        conc_dim_min = std_val - abs(tol_min)
-                                    if tol_max is not None:
-                                        conc_dim_max = std_val + abs(tol_max)
-                                elif tol_min == 0.0 and tol_max is not None:
-                                    # 同心度：tolerance_min=0 表示「最小值=0」，tolerance_max 為絕對上限
-                                    conc_dim_min = 0.0
-                                    conc_dim_max = float(tol_max)
-                                elif tol_max is not None:
-                                    # 同心度：僅有公差上限時，直接作為絕對上限
-                                    conc_dim_max = float(tol_max)
-                            
-                            concentricity = float(d.max_val) - float(d.min_val)
-                            if conc_dim_min is not None and concentricity < conc_dim_min:
-                                is_ng = True
-                            if conc_dim_max is not None and concentricity > conc_dim_max:
-                                is_ng = True
-
-                    if is_ng:
-                        break
+            tol_result = tol_cache.get((mat, sp, patrol.customer_id)) if mat else None
+            tol_found = bool(tol_result and tol_result.get('found'))
+            is_ng = tol_found and PatrolService._compute_is_ng(
+                patrol.details, mat, sp, patrol.customer_id, tol_result=tol_result,
+            )
 
             date_str = patrol.date.strftime('%Y-%m-%d') if patrol.date else ''
             data.append({

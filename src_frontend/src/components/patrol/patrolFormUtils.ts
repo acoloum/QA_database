@@ -34,19 +34,20 @@ export const calcPatrolLimits = (
   item: string | undefined,
   specStdValues: Record<string, number>,
 ) => {
-  if (tolerance.尺寸下限 != null || tolerance.尺寸上限 != null) {
-    return { lsl: tolerance.尺寸下限 ?? null, usl: tolerance.尺寸上限 ?? null };
-  }
-
-  const standardValue = tolerance.標準值 ?? (item != null ? (specStdValues[item] ?? null) : null);
-  if (standardValue != null) {
+  // 有相對公差且算得出標準值時，一律以「標準值 ± 公差」判定；同列的尺寸上/下限此時是
+  // 「適用尺寸範圍」而非判定界限（與後端 PatrolService._resolve_limits 同一規則）。
+  // 曾因任一尺寸界限有值就改用絕對界限，「厚度 +0.15/-0.05、尺寸上限 4.0」只剩上限 4.0，
+  // 厚度低於下限也不警示。
+  const hasRelative = tolerance.公差下限 != null || tolerance.公差上限 != null;
+  const standardValue = tolerance.標準值 || (item != null ? (specStdValues[item] ?? null) : null);
+  if (hasRelative && standardValue != null) {
     return {
       lsl: tolerance.公差下限 != null ? standardValue - Math.abs(tolerance.公差下限) : null,
       usl: tolerance.公差上限 != null ? standardValue + Math.abs(tolerance.公差上限) : null,
     };
   }
 
-  return { lsl: null, usl: null };
+  return { lsl: tolerance.尺寸下限 ?? null, usl: tolerance.尺寸上限 ?? null };
 };
 
 interface PatrolNgParams {

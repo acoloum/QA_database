@@ -260,13 +260,14 @@ def resolve_tolerance_specification(
         tol_max = detail.get("公差上限")
         standard = detail.get("標準值")
         standard = nominal if standard is None else standard
-        lsl = dim_min
-        usl = dim_max
-        if lsl is None and usl is None and standard is not None:
-            if tol_min is not None:
-                lsl = float(standard) - abs(float(tol_min))
-            if tol_max is not None:
-                usl = float(standard) + abs(float(tol_max))
+        # 有相對公差且有標準值時以「標準值 ± 公差」為規格界限；同列的尺寸上/下限此時是
+        # 適用尺寸範圍（與巡檢判定 PatrolService._resolve_limits 同一規則），不能當界限
+        if standard is not None and (tol_min is not None or tol_max is not None):
+            lsl = float(standard) - abs(float(tol_min)) if tol_min is not None else None
+            usl = float(standard) + abs(float(tol_max)) if tol_max is not None else None
+        else:
+            lsl = dim_min
+            usl = dim_max
         snapshot.update({
             "found": lsl is not None or usl is not None,
             "LSL": float(lsl) if lsl is not None else None,

@@ -28,6 +28,33 @@ describe('patrolFormUtils', () => {
     expect(limits).toEqual({ lsl: 2.5999999999999996, usl: 3 });
   });
 
+  it('相對公差同列另填尺寸上限時，尺寸上限視為適用範圍，仍以標準值 ± 公差判定（巡檢 ID 2018）', () => {
+    const tolerance = { 項目: '厚度', 位置: '', 尺寸下限: null, 尺寸上限: 4, 公差下限: -0.05, 公差上限: 0.15, 標準值: null, 單位: 'mm' };
+    const limits = calcPatrolLimits(tolerance, '厚度', { 外徑: 62.5, 厚度: 2.3 });
+    expect(limits.lsl).toBeCloseTo(2.25);
+    expect(limits.usl).toBeCloseTo(2.45);
+
+    const isNg = isPatrolCellNG({
+      details: [{ group: '第1組', pos: '後段', item: '厚度', min: '2.18', max: '2.4' }],
+      tolerances: [tolerance],
+      specStdValues: { 外徑: 62.5, 厚度: 2.3 },
+      group: '第1組',
+      pos: '後段',
+      item: '厚度',
+      type: 'min',
+    });
+    expect(isNg).toBe(true);
+  });
+
+  it('只有尺寸上下限、或算不出標準值時，以尺寸上下限為界限', () => {
+    expect(calcPatrolLimits(
+      { 尺寸下限: 85, 尺寸上限: 86, 公差下限: null, 公差上限: null, 標準值: null }, '外徑', { 外徑: 85.5 },
+    )).toEqual({ lsl: 85, usl: 86 });
+    expect(calcPatrolLimits(
+      { 尺寸下限: null, 尺寸上限: 4, 公差下限: -0.05, 公差上限: 0.15, 標準值: null }, '厚度', {},
+    )).toEqual({ lsl: null, usl: 4 });
+  });
+
   it('判斷巡檢單格量測值是否超出界限', () => {
     const isNg = isPatrolCellNG({
       details,

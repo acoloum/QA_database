@@ -113,6 +113,55 @@ def test_get_history_concentricity_ng(app, db_session):
         assert row['tol_found'] is True
 
 
+def test_relative_tolerance_wins_over_applicability_dim_limit(app, db_session):
+    """相對公差同列另填「尺寸上限」時，尺寸上限是適用範圍，下限仍須以標準值－公差判定。
+
+    重現巡檢 ID 2018：厚度 +0.15/-0.05、尺寸上限 4.0，規格 62.5*2.3 → 厚度界限 2.25~2.45；
+    後段厚度最小值 2.18 低於 2.25，舊邏輯只剩上限 4.0 而判為合格。
+    """
+    with app.app_context():
+        vendor = Vendor(name='廠商丙')
+        db_session.add(vendor)
+        db_session.flush()
+        # 尺寸上下限只存在廠商公差；同廠商同材質、無規格（通用）
+        vt_main = VendorToleranceMain(vendor_id=vendor.id, material='6061-F', spec='')
+        db_session.add(vt_main)
+        db_session.flush()
+        db_session.add(VendorToleranceDetail(
+            main_id=vt_main.id, item='厚度',
+            tolerance_min=-0.05, tolerance_max=0.15, dim_max=4.0,
+        ))
+
+        patrol = PatrolMain(
+            date=date(2026, 1, 1), material='6061-F', spec='62.5*2.3', customer_id=vendor.id,
+        )
+        db_session.add(patrol)
+        db_session.flush()
+        detail = PatrolDetail(
+            main_id=patrol.id, group=1, item='厚度', position='後段',
+            min_val=2.18, max_val=2.40,
+        )
+        db_session.add(detail)
+        db_session.commit()
+
+        row = PatrolService.get_history({'page': 1, 'per_page': 20})['data'][0]
+        assert row['is_ng'] is True
+        assert PatrolService._compute_is_ng([detail], '6061-F', '62.5*2.3', vendor.id) is True
+
+
+def test_resolve_limits_uses_dim_limits_without_relative_tolerance():
+    """只有尺寸上/下限（絕對界限）時照舊直接採用；有相對公差但算不出標準值時也退回尺寸界限。"""
+    assert PatrolService._resolve_limits({'尺寸下限': 85.0, '尺寸上限': 86.0}, 85.5) == (85.0, 86.0)
+    assert PatrolService._resolve_limits(
+        {'尺寸上限': 4.0, '公差下限': -0.05, '公差上限': 0.15}, None,
+    ) == (None, 4.0)
+    lsl, usl = PatrolService._resolve_limits(
+        {'尺寸上限': 4.0, '公差下限': -0.05, '公差上限': 0.15}, 2.3,
+    )
+    assert lsl == pytest.approx(2.25)
+    assert usl == pytest.approx(2.45)
+
+
 def test_get_history_tol_cache_called_once_per_combo(app, db_session, monkeypatch):
     """相同 (material, spec) 的多筆記錄，公差只查詢一次"""
     with app.app_context():
