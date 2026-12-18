@@ -415,3 +415,16 @@ def test_update_step_rejects_unknown_rigor(app, db_session):
 
     with pytest.raises(ValueError, match='嚴格度'):
         CAPAService.update_step(capa.id, {'rigor': '簡化3D'})
+
+
+def test_d3_not_required_counts_as_done_and_serializes(app, db_session):
+    """勾選「不需暫時對策」即視為 D3 完成。"""
+    capa = _simplified_capa(eight_d_number='CAPA-D3-NOT-REQUIRED', d3_action=None)
+    db_session.add(capa)
+    db_session.commit()
+    assert CAPAService._calc_progress(capa)['step_status']['3'] is False
+
+    result = CAPAService.update_step(capa.id, {'D3_not_required': True})
+
+    assert result['D3_not_required'] is True
+    assert result['progress']['step_status']['3'] is True

@@ -30,6 +30,7 @@ const emptyDraft: CapaDraftState = {
     d3Action: '',
     d3EffDate: '',
     d3Verif: '',
+    d3NotRequired: false,
     d4Tool: '5why',
     d4FiveWhy: [],
     d4Fishbone: {},
@@ -156,6 +157,7 @@ export const useCapaDraft = ({
             D3_action: draft.d3Action,
             D3_effective_date: draft.d3EffDate || null,
             D3_verification: draft.d3Verif,
+            D3_not_required: draft.d3NotRequired,
         }),
         saveD4: () => saveStep('D4', {
             D4_tool: draft.d4Tool,
@@ -192,6 +194,7 @@ export const useCapaDraft = ({
         setD3Action: (value: string) => setField('d3Action', value),
         setD3EffDate: (value: string) => setField('d3EffDate', value),
         setD3Verif: (value: string) => setField('d3Verif', value),
+        setD3NotRequired: (value: boolean) => setField('d3NotRequired', value),
         setD4Tool: (value: string) => setField('d4Tool', value),
         setD4FiveWhy: (value: { why: string; answer: string }[]) => setField('d4FiveWhy', value),
         setD4Fishbone: (value: Record<string, string[]>) => setField('d4Fishbone', value),

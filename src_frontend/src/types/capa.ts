@@ -60,6 +60,7 @@ export interface CAPADetail {
     D3_action?: string | null;
     D3_effective_date?: string | null;
     D3_verification?: string | null;
+    D3_not_required?: boolean;
     D4_tool?: string | null;
     D4_five_why?: unknown[] | null;
     D4_fishbone?: Record<string, string[]> | null;

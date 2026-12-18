@@ -61,7 +61,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         d0Symptom, setD0Symptom, d0Criteria, setD0Criteria, d0Severity, d0Rigor, setD0Rigor, d0Deadline, setD0Deadline,
         d1Champion, setD1Champion, d1Leader, setD1Leader, d1Members, setD1Members,
         d2What, setD2What, d2Where, setD2Where, d2When, setD2When, d2Who, setD2Who, d2Why, setD2Why, d2How, setD2How, d2HowMany, setD2HowMany,
-        d3Action, setD3Action, d3EffDate, setD3EffDate, d3Verif, setD3Verif,
+        d3Action, setD3Action, d3EffDate, setD3EffDate, d3Verif, setD3Verif, d3NotRequired, setD3NotRequired,
         d4Tool, setD4Tool, d4FiveWhy, setD4FiveWhy, d4Fishbone, setD4Fishbone, d4RootCause, setD4RootCause,
         d5Action, setD5Action, d5PlannedDate, setD5PlannedDate, d5VerifyPlan, setD5VerifyPlan,
         d6ImplDate, setD6ImplDate, d6Result, setD6Result, d6Verified, setD6Verified,
@@ -74,6 +74,8 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
     // 切換嚴格度後原分頁可能已不在步驟內（例如 D0），改顯示第一個有效步驟
     const currentTab = steps.some(n => `d${n}` === activeTab) ? activeTab : `d${steps[0]}`;
+    // 簡化流程的面板只顯示必要欄位（依目前選擇的嚴格度，與分頁一致）
+    const isSimplified = d0Rigor === '簡化5D';
 
     return (
         <Modal show={show} onHide={onHide} size="xl" backdrop="static" scrollable>
@@ -183,6 +185,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         why={d2Why} setWhy={setD2Why}
                                         how={d2How} setHow={setD2How}
                                         howMany={d2HowMany} setHowMany={setD2HowMany}
+                                        simplified={isSimplified}
                                         readonly={isReadOnly}
                                         capaId={capa.id}
                                         onSave={saveD2}
@@ -196,6 +199,8 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         action={d3Action} setAction={setD3Action}
                                         effectiveDate={d3EffDate} setEffectiveDate={setD3EffDate}
                                         verification={d3Verif} setVerification={setD3Verif}
+                                        notRequired={d3NotRequired} setNotRequired={setD3NotRequired}
+                                        simplified={isSimplified}
                                         readonly={isReadOnly}
                                         capaId={capa.id}
                                         onSave={saveD3}
@@ -210,6 +215,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         fiveWhy={d4FiveWhy} setFiveWhy={setD4FiveWhy}
                                         fishbone={d4Fishbone} setFishbone={setD4Fishbone}
                                         rootCause={d4RootCause} setRootCause={setD4RootCause}
+                                        simplified={isSimplified}
                                         readonly={isReadOnly}
                                         onSave={saveD4}
                                         saving={updateStep.isPending}
@@ -260,6 +266,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                     <D8Pane
                                         confirmation={d8Confirm} setConfirmation={setD8Confirm}
                                         recognition={d8Recog} setRecognition={setD8Recog}
+                                        simplified={isSimplified}
                                         closeGateData={closeGate.data}
                                         closeGateLoading={closeGate.isLoading}
                                         isClosed={isClosed}

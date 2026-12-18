@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Button, Col, Form, Row, Spinner } from 'react-bootstrap';
 
 import AttachmentList from '../common/AttachmentList';
@@ -18,6 +19,8 @@ export interface D2PaneProps {
     setHow: (v: string) => void;
     howMany: string;
     setHowMany: (v: string) => void;
+    /** 簡化流程只顯示問題描述與數量，其餘 5W2H 收合 */
+    simplified?: boolean;
     readonly?: boolean;
     capaId: number;
     onSave: () => void;
@@ -54,6 +57,7 @@ const D2Pane = ({
     setHow,
     howMany,
     setHowMany,
+    simplified,
     readonly,
     capaId,
     onSave,
@@ -68,11 +72,23 @@ const D2Pane = ({
         { id: 'capa-d2-how', label: 'How（如何發現）', value: how, set: setHow },
         { id: 'capa-d2-how-many', label: 'How Many（數量）', value: howMany, set: setHowMany },
     ];
+    const [showExtra, setShowExtra] = useState(false);
+
+    // 簡化流程：What 改稱「問題描述」、How Many 改稱「數量」，其餘欄位收合
+    const isMain = (id: string) => id === 'capa-d2-what' || id === 'capa-d2-how-many';
+    const mainFields = simplified
+        ? fields.filter(f => isMain(f.id)).map(f => ({
+            ...f, label: f.id === 'capa-d2-what' ? '問題描述' : '數量',
+        }))
+        : fields;
+    const extraFields = simplified ? fields.filter(f => !isMain(f.id)) : [];
+    const filledExtra = extraFields.filter(f => f.value.trim()).length;
+    const visibleFields = showExtra ? [...mainFields, ...extraFields] : mainFields;
 
     return (
         <div>
             <Row className="g-3 mb-3">
-                {fields.map(f => (
+                {visibleFields.map(f => (
                     <Col md={6} key={f.label}>
                         <Form.Group controlId={f.id}>
                             <Form.Label className="fw-semibold small">{f.label}</Form.Label>
@@ -88,6 +104,18 @@ const D2Pane = ({
                     </Col>
                 ))}
             </Row>
+            {simplified && (
+                <Button
+                    variant="link"
+                    size="sm"
+                    className="px-0 mb-2"
+                    onClick={() => setShowExtra(v => !v)}
+                    aria-expanded={showExtra}
+                >
+                    <i className={`bi bi-chevron-${showExtra ? 'up' : 'down'} me-1`} />
+                    {showExtra ? '收合其他 5W2H 欄位' : `顯示其他 5W2H 欄位（已填 ${filledExtra} 項）`}
+                </Button>
+            )}
 
             <hr className="my-3" />
             <h6 className="mb-2 text-muted small">D2 相關附件</h6>

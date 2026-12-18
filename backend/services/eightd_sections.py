@@ -1,0 +1,164 @@
+"""8D／簡化5D 報表的段落內容（Excel 與 PDF 共用）。
+
+輸入是 CAPAService._to_dict() 的 dict。哪些 D 步驟要印由嚴格度決定（capa_service.rigor_steps），
+簡化5D 另外省略空白的選填列，並把負責人、要求結案日移到基本資訊。
+"""
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Tuple
+
+from .capa_service import rigor_steps
+
+Row = Tuple[str, str]
+SIMPLIFIED = '簡化5D'
+
+# D2 除了問題描述與數量以外的 5W2H 欄位
+_D2_EXTRA_FIELDS = [
+    ('Where（在哪裡）', 'D2_where'),
+    ('When（何時）', 'D2_when'),
+    ('Who（誰）', 'D2_who'),
+    ('Why（為何出現）', 'D2_why'),
+    ('How（如何發現）', 'D2_how'),
+]
+
+
+@dataclass(frozen=True)
+class ReportSection:
+    title: str      # 中文標題，例如「D3 暫時對策」
+    title_en: str   # 英文副標，例如「Containment Action」
+    rows: List[Row]
+
+
+def is_simplified(capa: Dict[str, Any]) -> bool:
+    return capa.get('rigor') == SIMPLIFIED
+
+
+def report_title(capa: Dict[str, Any]) -> str:
+    return '簡化 5D 問題解決報告' if is_simplified(capa) else 'AIAG 8D 問題解決報告'
+
+
+def _v(capa: Dict[str, Any], key: str) -> str:
+    value = capa.get(key)
+    return '' if value is None else str(value)
+
+
+def build_meta_rows(capa: Dict[str, Any]) -> List[Row]:
+    rows = [
+        ('8D 單號', _v(capa, 'no')),
+        ('來源類型', 'NCMR' if capa.get('source_type') == 'ncmr' else '客訴'),
+        ('嚴重度', _v(capa, 'D0_severity')),
+        ('嚴格度', _v(capa, 'rigor')),
+        ('狀態', _v(capa, 'status')),
+        ('建立日期', _v(capa, 'created_at')[:10]),
+        ('結案日期', _v(capa, 'D8_close_date')),
+    ]
+    if is_simplified(capa):
+        # 簡化流程沒有 D0／D1 段落，負責人與期限放在基本資訊
+        rows[4:4] = [
+            ('負責人', _v(capa, 'D1_leader_name')),
+            ('要求結案日', _v(capa, 'D0_deadline')),
+        ]
+    return rows
+
+
+def _d0(capa, _simple) -> ReportSection:
+    criteria = capa.get('D0_criteria') or []
+    return ReportSection('D0 緊急應對', 'Emergency Response', [
+        ('症狀描述', _v(capa, 'D0_symptom')),
+        ('判斷準則', '、'.join(criteria)),
+        ('客戶要求結案日', _v(capa, 'D0_deadline')),
+    ])
+
+
+def _d1(capa, _simple) -> ReportSection:
+    return ReportSection('D1 成立團隊', 'Team Formation', [
+        ('Champion', _v(capa, 'D1_champion_name')),
+        ('Team Leader', _v(capa, 'D1_leader_name')),
+    ])
+
+
+def _d2(capa, simple) -> ReportSection:
+    if simple:
+        rows = [('問題描述', _v(capa, 'D2_what')), ('數量', _v(capa, 'D2_how_many'))]
+        rows += [(label, _v(capa, key)) for label, key in _D2_EXTRA_FIELDS if _v(capa, key)]
+        return ReportSection('D2 問題描述', 'Problem Description', rows)
+    rows = [('What（是什麼）', _v(capa, 'D2_what'))]
+    rows += [(label, _v(capa, key)) for label, key in _D2_EXTRA_FIELDS]
+    rows.append(('How Many（數量）', _v(capa, 'D2_how_many')))
+    return ReportSection('D2 問題描述 5W2H', 'Problem Description', rows)
+
+
+def _d3(capa, _simple) -> ReportSection:
+    if capa.get('D3_not_required'):
+        rows = [('暫時對策', '不需暫時對策')]
+        if _v(capa, 'D3_action'):
+            rows.append(('說明', _v(capa, 'D3_action')))
+        return ReportSection('D3 暫時對策', 'Containment Action', rows)
+    return ReportSection('D3 暫時對策', 'Containment Action', [
+        ('暫時對策內容', _v(capa, 'D3_action')),
+        ('生效日期', _v(capa, 'D3_effective_date')),
+        ('有效性驗證', _v(capa, 'D3_verification')),
+    ])
+
+
+def _analysis_rows(capa) -> List[Row]:
+    """5 Why 或魚骨圖中有內容的列。"""
+    if (capa.get('D4_tool') or '5why') == '5why':
+        return [
+            (f'Why {i}', f"{item.get('why', '')} → {item.get('answer', '')}")
+            for i, item in enumerate(capa.get('D4_five_why') or [], 1)
+            if isinstance(item, dict) and (item.get('why') or item.get('answer'))
+        ]
+    return [
+        (key, '、'.join(str(x) for x in items if x))
+        for key, items in (capa.get('D4_fishbone') or {}).items() if items
+    ]
+
+
+def _d4(capa, simple) -> ReportSection:
+    analysis = _analysis_rows(capa)
+    if simple:
+        rows = [('根本原因', _v(capa, 'D4_root_cause'))] + analysis
+    else:
+        rows = [('分析工具', _v(capa, 'D4_tool'))] + analysis
+        rows.append(('根本原因（彙整）', _v(capa, 'D4_root_cause')))
+    return ReportSection('D4 根本原因分析', 'Root Cause Analysis', rows)
+
+
+def _d5(capa, _simple) -> ReportSection:
+    return ReportSection('D5 永久對策', 'Permanent Corrective Action', [
+        ('永久對策內容', _v(capa, 'D5_action')),
+        ('預計實施日', _v(capa, 'D5_planned_date')),
+        ('驗證計畫', _v(capa, 'D5_verify_plan')),
+    ])
+
+
+def _d6(capa, _simple) -> ReportSection:
+    return ReportSection('D6 實施與驗證', 'Implementation & Verification', [
+        ('實施日期', _v(capa, 'D6_implement_date')),
+        ('驗證結果', _v(capa, 'D6_result')),
+        ('驗證通過', '是' if capa.get('D6_verified') else '否'),
+    ])
+
+
+def _d7(capa, _simple) -> ReportSection:
+    checked = [a for a in capa.get('D7_actions') or [] if isinstance(a, dict) and a.get('checked')]
+    rows = [(a.get('type', ''), a.get('description') or '') for a in checked]
+    return ReportSection('D7 橫向展開', 'Prevent Recurrence', rows or [('橫展項目', '（無）')])
+
+
+def _d8(capa, simple) -> ReportSection:
+    rows = [('結案確認聲明', _v(capa, 'D8_confirmation'))]
+    if not simple:
+        rows.append(('團隊表揚與心得', _v(capa, 'D8_recognition')))
+    rows.append(('結案日期', _v(capa, 'D8_close_date')))
+    return ReportSection('D8 結案確認', 'Closure', rows)
+
+
+_BUILDERS: Dict[int, Callable[[Dict[str, Any], bool], ReportSection]] = {
+    0: _d0, 1: _d1, 2: _d2, 3: _d3, 4: _d4, 5: _d5, 6: _d6, 7: _d7, 8: _d8,
+}
+
+
+def build_d_sections(capa: Dict[str, Any]) -> List[ReportSection]:
+    simple = is_simplified(capa)
+    return [_BUILDERS[n](capa, simple) for n in rigor_steps(capa.get('rigor'))]

@@ -22,6 +22,7 @@ export interface CapaDraftState {
     d3Action: string;
     d3EffDate: string;
     d3Verif: string;
+    d3NotRequired: boolean;
     d4Tool: string;
     d4FiveWhy: { why: string; answer: string }[];
     d4Fishbone: Record<string, string[]>;
@@ -77,6 +78,7 @@ export const createCapaDraft = (capa: CAPADetail): CapaDraftState => {
         d3Action: capa.D3_action ?? '',
         d3EffDate: capa.D3_effective_date ?? '',
         d3Verif: capa.D3_verification ?? '',
+        d3NotRequired: capa.D3_not_required ?? false,
         d4Tool: capa.D4_tool ?? '5why',
         d4FiveWhy: (capa.D4_five_why ?? []) as { why: string; answer: string }[],
         d4Fishbone: (capa.D4_fishbone ?? {}) as Record<string, string[]>,

@@ -354,6 +354,8 @@ class CAPAService:
         _setif(ca, 'd3_action',        data, 'D3_action')
         _setif(ca, 'd3_effective_date', data, 'D3_effective_date', _parse_date)
         _setif(ca, 'd3_verification',   data, 'D3_verification')
+        if 'D3_not_required' in data:
+            ca.d3_not_required = bool(data['D3_not_required'])
 
         # D4
         _setif(ca, 'd4_tool',       data, 'D4_tool')
@@ -717,7 +719,7 @@ class CAPAService:
         if ca.d0_symptom or ca.d0_severity:   completed.append(0)
         if ca.d1_leader_id:                    completed.append(1)
         if ca.d2_what or ca.d2:                completed.append(2)
-        if ca.d3_action or ca.d3:              completed.append(3)
+        if ca.d3_action or ca.d3 or ca.d3_not_required: completed.append(3)
         if ca.d4_root_cause or ca.d4 or d4_tool_filled: completed.append(4)
         if ca.d5_action or ca.d5:              completed.append(5)
         if ca.d6_verified:                     completed.append(6)
@@ -891,6 +893,7 @@ class CAPAService:
             'D3_action':        ca.d3_action,
             'D3_effective_date': ca.d3_effective_date.isoformat() if ca.d3_effective_date else None,
             'D3_verification':  ca.d3_verification,
+            'D3_not_required':  bool(ca.d3_not_required),
             # D4
             'D4_tool':       ca.d4_tool,
             'D4_five_why':   ca.d4_five_why,

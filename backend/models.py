@@ -3257,6 +3257,9 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d3_action        = db.Column('D3_對策內容',     db.Text, nullable=True)
     d3_effective_date= db.Column('D3_生效日',       db.Date, nullable=True)
     d3_verification  = db.Column('D3_有效性驗證',   db.Text, nullable=True)
+    # 簡化流程可勾選「不需暫時對策」，視同 D3 完成（migration 62）
+    d3_not_required  = db.Column('D3_不需暫時對策', db.Boolean, nullable=False,
+                                 default=False, server_default=db.false())
     d3 = db.Column('D3_暫時對策', db.Text, nullable=True)
 
     # --- D4 真因分析 ---

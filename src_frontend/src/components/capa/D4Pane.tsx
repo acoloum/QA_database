@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Button, Form, InputGroup, Row, Col, Table, Spinner } from 'react-bootstrap';
 
 export interface FiveWhyRow {
@@ -14,6 +15,8 @@ export interface D4PaneProps {
     setFishbone: (v: Record<string, string[]>) => void;
     rootCause: string;
     setRootCause: (v: string) => void;
+    /** 簡化流程：根本原因必填在前，5 Why 選填收合，不提供魚骨圖 */
+    simplified?: boolean;
     readonly?: boolean;
     onSave: () => void;
     saving: boolean;
@@ -179,6 +182,27 @@ const FishboneEditor = ({ value, onChange, readonly }: {
     );
 };
 
+const hasFiveWhyContent = (rows: FiveWhyRow[]) => rows.some(r => r.why.trim() || r.answer.trim());
+
+const RootCauseField = ({ label, value, onChange, readonly }: {
+    label: string;
+    value: string;
+    onChange: (v: string) => void;
+    readonly?: boolean;
+}) => (
+    <Form.Group controlId="capa-d4-root-cause">
+        <Form.Label className="fw-semibold">{label}</Form.Label>
+        <Form.Control
+            as="textarea"
+            rows={3}
+            value={value}
+            onChange={e => onChange(e.target.value)}
+            disabled={readonly}
+            placeholder="請彙整根本原因…"
+        />
+    </Form.Group>
+);
+
 const D4Pane = ({
     tool,
     setTool,
@@ -188,55 +212,77 @@ const D4Pane = ({
     setFishbone,
     rootCause,
     setRootCause,
+    simplified,
     readonly,
     onSave,
     saving,
-}: D4PaneProps) => (
-    <div>
-        <Form.Group className="mb-3">
-            <Form.Label className="fw-semibold">分析工具</Form.Label>
-            <div className="d-flex gap-3">
-                <Form.Check
-                    type="radio"
-                    id="tool-5why"
-                    label="5 Why"
-                    value="5why"
-                    checked={tool === '5why'}
-                    onChange={() => setTool('5why')}
-                    disabled={readonly}
-                />
-                <Form.Check
-                    type="radio"
-                    id="tool-fishbone"
-                    label="魚骨圖（6M）"
-                    value="fishbone"
-                    checked={tool === 'fishbone'}
-                    onChange={() => setTool('fishbone')}
-                    disabled={readonly}
-                />
+}: D4PaneProps) => {
+    // 草稿在面板掛載後才載入，預設展開與否依內容即時判斷；使用者點過後以點選為準
+    const [fiveWhyToggled, setFiveWhyToggled] = useState<boolean | null>(null);
+    const showFiveWhy = fiveWhyToggled ?? hasFiveWhyContent(fiveWhy ?? []);
+
+    // 舊資料若已用魚骨圖分析，仍顯示完整版，避免資料看不到
+    if (simplified && tool !== 'fishbone') {
+        return (
+            <div>
+                <RootCauseField label="根本原因" value={rootCause} onChange={setRootCause} readonly={readonly} />
+                <Button
+                    variant="link"
+                    size="sm"
+                    className="px-0 mt-2"
+                    onClick={() => setFiveWhyToggled(!showFiveWhy)}
+                    aria-expanded={showFiveWhy}
+                >
+                    <i className={`bi bi-chevron-${showFiveWhy ? 'up' : 'down'} me-1`} />
+                    5 Why 分析（選填）
+                </Button>
+                {showFiveWhy && (
+                    <FiveWhyEditor value={fiveWhy} onChange={setFiveWhy} readonly={readonly} />
+                )}
+                <SaveBar onSave={onSave} saving={saving} readonly={readonly} />
             </div>
-        </Form.Group>
+        );
+    }
 
-        {tool === '5why' ? (
-            <FiveWhyEditor value={fiveWhy} onChange={setFiveWhy} readonly={readonly} />
-        ) : (
-            <FishboneEditor value={fishbone} onChange={setFishbone} readonly={readonly} />
-        )}
+    return (
+        <div>
+            <Form.Group className="mb-3">
+                <Form.Label className="fw-semibold">分析工具</Form.Label>
+                <div className="d-flex gap-3">
+                    <Form.Check
+                        type="radio"
+                        id="tool-5why"
+                        label="5 Why"
+                        value="5why"
+                        checked={tool === '5why'}
+                        onChange={() => setTool('5why')}
+                        disabled={readonly}
+                    />
+                    <Form.Check
+                        type="radio"
+                        id="tool-fishbone"
+                        label="魚骨圖（6M）"
+                        value="fishbone"
+                        checked={tool === 'fishbone'}
+                        onChange={() => setTool('fishbone')}
+                        disabled={readonly}
+                    />
+                </div>
+            </Form.Group>
 
-        <Form.Group controlId="capa-d4-root-cause" className="mt-3">
-            <Form.Label className="fw-semibold">根本原因（彙整）</Form.Label>
-            <Form.Control
-                as="textarea"
-                rows={3}
-                value={rootCause}
-                onChange={e => setRootCause(e.target.value)}
-                disabled={readonly}
-                placeholder="請彙整根本原因…"
-            />
-        </Form.Group>
+            {tool === '5why' ? (
+                <FiveWhyEditor value={fiveWhy} onChange={setFiveWhy} readonly={readonly} />
+            ) : (
+                <FishboneEditor value={fishbone} onChange={setFishbone} readonly={readonly} />
+            )}
 
-        <SaveBar onSave={onSave} saving={saving} readonly={readonly} />
-    </div>
-);
+            <div className="mt-3">
+                <RootCauseField label="根本原因（彙整）" value={rootCause} onChange={setRootCause} readonly={readonly} />
+            </div>
+
+            <SaveBar onSave={onSave} saving={saving} readonly={readonly} />
+        </div>
+    );
+};
 
 export default D4Pane;

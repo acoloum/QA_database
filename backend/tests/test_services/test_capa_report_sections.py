@@ -1,0 +1,98 @@
+"""8D／簡化5D 報表段落：簡化版只印實際步驟，Excel 與 PDF 共用同一份內容。"""
+from io import BytesIO
+
+from openpyxl import load_workbook
+
+from backend.services.eightd_excel import generate_8d_excel
+from backend.services.eightd_pdf import generate_8d_pdf
+from backend.services.eightd_sections import build_d_sections, build_meta_rows, report_title
+
+
+def _capa(**overrides):
+    data = {
+        'no': 'CAPA-202612-001',
+        'source_type': 'ncmr',
+        'rigor': '簡化5D',
+        'status': '進行中',
+        'D0_severity': 'Minor',
+        'D0_deadline': '2026-12-31',
+        'D1_leader_name': '王小明',
+        'D2_what': '外徑超差',
+        'D2_where': '進料',
+        'D2_how_many': '2 / 10 支',
+        'D3_action': '',
+        'D3_not_required': True,
+        'D4_tool': '5why',
+        'D4_five_why': [{'why': '', 'answer': ''}],
+        'D4_root_cause': '刀具磨耗',
+        'D5_action': '縮短換刀週期',
+        'D6_verified': True,
+        'D7_actions': [],
+        'D8_confirmation': '確認有效',
+        'D8_recognition': '表揚',
+    }
+    data.update(overrides)
+    return data
+
+
+def _titles(capa):
+    return [s.title for s in build_d_sections(capa)]
+
+
+def test_simplified_report_only_prints_simplified_steps():
+    capa = _capa()
+
+    assert report_title(capa) == '簡化 5D 問題解決報告'
+    assert _titles(capa) == [
+        'D2 問題描述', 'D3 暫時對策', 'D4 根本原因分析',
+        'D5 永久對策', 'D6 實施與驗證', 'D8 結案確認',
+    ]
+    meta = dict(build_meta_rows(capa))
+    assert meta['負責人'] == '王小明'
+    assert meta['要求結案日'] == '2026-12-31'
+
+
+def test_simplified_sections_skip_empty_optional_rows():
+    sections = {s.title: dict(s.rows) for s in build_d_sections(_capa())}
+
+    # D2 只印問題描述、數量與有填的其他 5W2H 欄位
+    assert sections['D2 問題描述'] == {
+        '問題描述': '外徑超差', '數量': '2 / 10 支', 'Where（在哪裡）': '進料',
+    }
+    assert sections['D3 暫時對策'] == {'暫時對策': '不需暫時對策'}
+    # 5 Why 沒內容就不印分析工具與空白列
+    assert sections['D4 根本原因分析'] == {'根本原因': '刀具磨耗'}
+    assert '團隊表揚與心得' not in sections['D8 結案確認']
+
+
+def test_full_8d_report_keeps_all_sections_and_rows():
+    capa = _capa(rigor='完整8D', D3_not_required=False, D3_action='全檢隔離')
+
+    assert report_title(capa) == 'AIAG 8D 問題解決報告'
+    assert [t.split(' ')[0] for t in _titles(capa)] == [f'D{n}' for n in range(9)]
+    sections = {s.title: dict(s.rows) for s in build_d_sections(capa)}
+    assert sections['D3 暫時對策']['暫時對策內容'] == '全檢隔離'
+    assert 'When（何時）' in sections['D2 問題描述 5W2H']
+    assert sections['D8 結案確認']['團隊表揚與心得'] == '表揚'
+    assert '負責人' not in dict(build_meta_rows(capa))
+
+
+def test_simplified_d3_reason_is_printed_when_not_required():
+    sections = {s.title: dict(s.rows) for s in build_d_sections(_capa(D3_action='單一批次，已全數報廢'))}
+
+    assert sections['D3 暫時對策'] == {'暫時對策': '不需暫時對策', '說明': '單一批次，已全數報廢'}
+
+
+def test_excel_and_pdf_render_simplified_report():
+    capa = _capa(source_info={'vendor': '測試廠商'})
+
+    ws = load_workbook(generate_8d_excel(capa)).active
+    assert ws is not None
+    values = [c for row in ws.iter_rows(values_only=True) for c in row if c]
+    assert '簡化 5D 問題解決報告' in values
+    assert not any(str(v).startswith('D1 ') for v in values)
+    assert '王小明' in values
+
+    pdf = generate_8d_pdf(capa)
+    assert isinstance(pdf, BytesIO)
+    assert pdf.getvalue().startswith(b'%PDF')

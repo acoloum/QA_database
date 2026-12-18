@@ -1,4 +1,4 @@
-"""AIAG 8D 報表 — PDF 格式（reportlab）"""
+"""AIAG 8D／簡化5D 報表 — PDF 格式（reportlab）"""
 from io import BytesIO
 from datetime import datetime
 from reportlab.lib.pagesizes import A4
@@ -11,6 +11,8 @@ from reportlab.platypus import (
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 import os
+
+from .eightd_sections import build_d_sections, build_meta_rows, report_title
 
 # 顏色常數
 CLR_DARK_BLUE  = colors.HexColor('#1F4E79')
@@ -96,7 +98,7 @@ def _section_table(title: str, rows: list) -> Table:
 
 
 def generate_8d_pdf(capa_data: dict) -> BytesIO:
-    """從 CAPAService._to_dict() 回傳的 dict 產生 AIAG 8D PDF 報表"""
+    """從 CAPAService._to_dict() 回傳的 dict 產生 8D（或簡化5D）PDF 報表"""
     buf = BytesIO()
     fn  = _fn()
 
@@ -107,14 +109,14 @@ def generate_8d_pdf(capa_data: dict) -> BytesIO:
         rightMargin=15 * mm,
         topMargin=15 * mm,
         bottomMargin=15 * mm,
-        title=f"AIAG 8D 報告 {capa_data.get('no', '')}",
+        title=f"{report_title(capa_data)} {capa_data.get('no', '')}",
     )
 
     story = []
 
     # ── 封面標題 ──────────────────────────────────────────────
     title_table = Table(
-        [[Paragraph('AIAG 8D 問題解決報告', _ps(size=16, color=colors.white))]],
+        [[Paragraph(report_title(capa_data), _ps(size=16, color=colors.white))]],
         colWidths=[170 * mm],
     )
     title_table.setStyle(TableStyle([
@@ -128,97 +130,14 @@ def generate_8d_pdf(capa_data: dict) -> BytesIO:
 
     # ── 基本資訊 ──────────────────────────────────────────────
     src = capa_data.get('source_info') or {}
-    meta_rows = [
-        ('8D 單號',     capa_data.get('no', '')),
-        ('來源',        'NCMR' if capa_data.get('source_type') == 'ncmr' else '客訴'),
-        ('嚴重度',      capa_data.get('D0_severity') or ''),
-        ('嚴格度',      capa_data.get('rigor', '')),
-        ('狀態',        capa_data.get('status', '')),
-        ('建立日期',    (capa_data.get('created_at') or '')[:10]),
-    ] + [(k, v or '') for k, v in src.items()]
+    meta_rows = build_meta_rows(capa_data) + [(k, v or '') for k, v in src.items()]
     story.append(_section_table('基本資訊 / Header', meta_rows))
     story.append(Spacer(1, 3 * mm))
 
-    # ── D0 ───────────────────────────────────────────────────
-    criteria = capa_data.get('D0_criteria') or []
-    story.append(_section_table('D0 緊急應對 Emergency Response', [
-        ('症狀描述',       capa_data.get('D0_symptom') or ''),
-        ('判斷準則',       '、'.join(criteria) if criteria else ''),
-        ('客戶要求結案日', capa_data.get('D0_deadline') or ''),
-    ]))
-    story.append(Spacer(1, 3 * mm))
-
-    # ── D1 ───────────────────────────────────────────────────
-    story.append(_section_table('D1 成立團隊 Team Formation', [
-        ('Champion',    capa_data.get('D1_champion_name') or ''),
-        ('Team Leader', capa_data.get('D1_leader_name') or ''),
-    ]))
-    story.append(Spacer(1, 3 * mm))
-
-    # ── D2 ───────────────────────────────────────────────────
-    story.append(_section_table('D2 問題描述 5W2H Problem Description', [
-        ('What（是什麼）',   capa_data.get('D2_what') or ''),
-        ('Where（在哪裡）',  capa_data.get('D2_where') or ''),
-        ('When（何時）',     capa_data.get('D2_when') or ''),
-        ('Who（誰）',        capa_data.get('D2_who') or ''),
-        ('Why（為何出現）',  capa_data.get('D2_why') or ''),
-        ('How（如何發現）',  capa_data.get('D2_how') or ''),
-        ('How Many（數量）', capa_data.get('D2_how_many') or ''),
-    ]))
-    story.append(Spacer(1, 3 * mm))
-
-    # ── D3 ───────────────────────────────────────────────────
-    story.append(_section_table('D3 暫時對策 Containment Action', [
-        ('暫時對策內容', capa_data.get('D3_action') or ''),
-        ('生效日期',     capa_data.get('D3_effective_date') or ''),
-        ('有效性驗證',   capa_data.get('D3_verification') or ''),
-    ]))
-    story.append(Spacer(1, 3 * mm))
-
-    # ── D4 ───────────────────────────────────────────────────
-    d4_rows = [('分析工具', capa_data.get('D4_tool') or '')]
-    if capa_data.get('D4_tool', '5why') == '5why':
-        for i, item in enumerate((capa_data.get('D4_five_why') or []), 1):
-            if isinstance(item, dict):
-                d4_rows.append((f'Why {i}', f"{item.get('why', '')} → {item.get('answer', '')}"))
-    else:
-        for m_key, items in (capa_data.get('D4_fishbone') or {}).items():
-            if items:
-                d4_rows.append((m_key, '、'.join(str(x) for x in items if x)))
-    d4_rows.append(('根本原因（彙整）', capa_data.get('D4_root_cause') or ''))
-    story.append(_section_table('D4 根本原因分析 Root Cause Analysis', d4_rows))
-    story.append(Spacer(1, 3 * mm))
-
-    # ── D5 ───────────────────────────────────────────────────
-    story.append(_section_table('D5 永久對策 Permanent Corrective Action', [
-        ('永久對策內容', capa_data.get('D5_action') or ''),
-        ('預計實施日',   capa_data.get('D5_planned_date') or ''),
-        ('驗證計畫',     capa_data.get('D5_verify_plan') or ''),
-    ]))
-    story.append(Spacer(1, 3 * mm))
-
-    # ── D6 ───────────────────────────────────────────────────
-    story.append(_section_table('D6 實施與驗證 Implementation & Verification', [
-        ('實施日期', capa_data.get('D6_implement_date') or ''),
-        ('驗證結果', capa_data.get('D6_result') or ''),
-        ('驗證通過', '是' if capa_data.get('D6_verified') else '否'),
-    ]))
-    story.append(Spacer(1, 3 * mm))
-
-    # ── D7 ───────────────────────────────────────────────────
-    d7_actions = capa_data.get('D7_actions') or []
-    checked = [a for a in d7_actions if isinstance(a, dict) and a.get('checked')]
-    d7_rows = [(a.get('type', ''), a.get('description') or '') for a in checked] or [('（無橫展項目）', '')]
-    story.append(_section_table('D7 橫向展開 Prevent Recurrence', d7_rows))
-    story.append(Spacer(1, 3 * mm))
-
-    # ── D8 ───────────────────────────────────────────────────
-    story.append(_section_table('D8 結案確認 Closure', [
-        ('結案確認聲明',   capa_data.get('D8_confirmation') or ''),
-        ('團隊表揚與心得', capa_data.get('D8_recognition') or ''),
-        ('結案日期',       capa_data.get('D8_close_date') or ''),
-    ]))
-    story.append(Spacer(1, 5 * mm))
+    for section in build_d_sections(capa_data):
+        story.append(_section_table(f'{section.title} {section.title_en}', section.rows))
+        story.append(Spacer(1, 3 * mm))
+    story.append(Spacer(1, 2 * mm))
 
     # ── 頁尾 ──────────────────────────────────────────────────
     story.append(Paragraph(

@@ -79,4 +79,16 @@ describe('D8Pane', () => {
 
     expect(screen.getByText('此 CAPA 已於 2026-06-20 結案。')).toBeInTheDocument();
   });
+
+  it('簡化流程不顯示團隊表揚欄位', () => {
+    const props = {
+      confirmation: '', setConfirmation: noop, recognition: '', setRecognition: noop,
+      closeGateData: null, closeGateLoading: false, isClosed: false, onClose: noop, closing: false,
+    };
+    const { rerender } = render(<D8Pane {...props} />);
+    expect(screen.getByLabelText('團隊表揚與心得')).toBeInTheDocument();
+
+    rerender(<D8Pane {...props} simplified />);
+    expect(screen.queryByLabelText('團隊表揚與心得')).not.toBeInTheDocument();
+  });
 });

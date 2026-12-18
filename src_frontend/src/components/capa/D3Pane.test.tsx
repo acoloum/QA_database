@@ -25,6 +25,8 @@ describe('D3Pane', () => {
         setEffectiveDate={noop}
         verification=""
         setVerification={noop}
+        notRequired={false}
+        setNotRequired={noop}
         capaId={42}
         onSave={onSave}
         saving={false}
@@ -39,5 +41,43 @@ describe('D3Pane', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '儲存此步驟' }));
     expect(onSave).toHaveBeenCalled();
+  });
+
+  it('完整 8D 不顯示「不需暫時對策」開關', () => {
+    render(
+      <D3Pane
+        action="" setAction={noop} effectiveDate="" setEffectiveDate={noop}
+        verification="" setVerification={noop} notRequired={false} setNotRequired={noop}
+        capaId={42} onSave={noop} saving={false}
+      />,
+    );
+
+    expect(screen.queryByLabelText('不需暫時對策')).not.toBeInTheDocument();
+  });
+
+  it('簡化流程勾選不需暫時對策後只保留說明欄', () => {
+    const setNotRequired = vi.fn();
+    const { rerender } = render(
+      <D3Pane
+        action="" setAction={noop} effectiveDate="" setEffectiveDate={noop}
+        verification="" setVerification={noop} notRequired={false} setNotRequired={setNotRequired}
+        simplified capaId={42} onSave={noop} saving={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText('不需暫時對策'));
+    expect(setNotRequired).toHaveBeenCalledWith(true);
+
+    rerender(
+      <D3Pane
+        action="" setAction={noop} effectiveDate="" setEffectiveDate={noop}
+        verification="" setVerification={noop} notRequired setNotRequired={setNotRequired}
+        simplified capaId={42} onSave={noop} saving={false}
+      />,
+    );
+
+    expect(screen.getByLabelText('說明（選填）')).toBeInTheDocument();
+    expect(screen.queryByLabelText('生效日期')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('有效性驗證')).not.toBeInTheDocument();
   });
 });
