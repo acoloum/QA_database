@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from backend.models import ActionTask, AuditLog, CorrectiveAction, CustomerComplaint, NCMR, User
+from backend.models import ActionTask, AuditLog, CorrectiveAction, CustomerComplaint, Inspector, NCMR, User
 from backend.services.audit_service import AuditService
 from backend.services.capa_service import CAPAService
 from backend.services.complaint_service import ComplaintService
@@ -125,7 +125,7 @@ def test_capa_http_mutation_has_exact_audit_or_atomic_rollback(
         d2_what='問題',
         d3_action='暫時對策',
         d4_root_cause='真因',
-        d6_verified=True,
+        d5_action='永久對策', leader=Inspector(name='負責人'), d6_verified=True,
     )
     db_session.add_all([user, capa])
     db_session.commit()
@@ -177,7 +177,7 @@ def test_capa_close_serialization_failure_rolls_back_before_commit(
         d2_what='問題',
         d3_action='對策',
         d4_root_cause='真因',
-        d6_verified=True,
+        d5_action='永久對策', leader=Inspector(name='負責人'), d6_verified=True,
     )
     db_session.add_all([user, capa])
     db_session.commit()
@@ -221,7 +221,7 @@ def test_capa_close_audit_contains_ncmr_source_transition_without_secret(
         ncmr_id=ncmr.id,
         status='進行中',
         rigor='簡化5D',
-        d2_what='問題', d3_action='對策', d4_root_cause='真因', d6_verified=True,
+        d2_what='問題', d3_action='對策', d4_root_cause='真因', d5_action='永久對策', leader=Inspector(name='負責人'), d6_verified=True,
     )
     db_session.add(capa)
     db_session.flush()
@@ -352,3 +352,66 @@ def test_capa_list_serializes_both_sources_with_bounded_query_count(app, db_sess
     # count + 主查詢(含 joinedload) + NCMR 批次 + 客訴批次 = 4；放寬到 6 留餘裕，
     # 但遠低於「每列各查一次」的 14 次。
     assert len(statements) <= 6, f'查詢次數 {len(statements)} 過多，可能又退回 N+1：{statements}'
+
+
+# ── 簡化5D 流程缺口：永久對策、負責人、嚴格度 ──────────────────────
+
+def _simplified_capa(**overrides):
+    values = dict(
+        eight_d_number='CAPA-5D-GAP',
+        status='進行中',
+        rigor='簡化5D',
+        d2_what='問題',
+        d3_action='暫時對策',
+        d4_root_cause='真因',
+        d6_verified=True,
+    )
+    values.update(overrides)
+    return CorrectiveAction(**values)
+
+
+def test_simplified_progress_counts_permanent_action_step(app, db_session):
+    """簡化5D 的進度需包含 D5 永久對策（D2/D3/D4/D5/D6/D8 共 6 步）。"""
+    capa = _simplified_capa()
+    db_session.add(capa)
+    db_session.commit()
+
+    progress = CAPAService._calc_progress(capa)
+    assert progress['total_steps'] == 6
+    assert progress['completed_steps'] == 4   # D2、D3、D4、D6；D5 與 D8 未完成
+
+
+def test_simplified_close_requires_permanent_action_and_owner(app, db_session):
+    """簡化5D 缺永久對策或負責人時不可結案。"""
+    capa = _simplified_capa()
+    db_session.add(capa)
+    db_session.commit()
+
+    assert CAPAService.get_missing_step_labels(capa.id) == ['負責人', 'D5 永久對策']
+    with pytest.raises(Exception, match='負責人、D5 永久對策'):
+        CAPAService.close(capa.id, '確認結案', actor_id=None)
+
+    capa.d5_action = '永久對策'
+    capa.leader = Inspector(name='負責人')
+    db_session.commit()
+    assert CAPAService.get_missing_step_labels(capa.id) == []
+
+
+def test_full_8d_close_gate_does_not_add_separate_owner_item(app, db_session):
+    """完整8D 的負責人已由 D1 檢查涵蓋，不另列「負責人」。"""
+    capa = _simplified_capa(eight_d_number='CAPA-8D-GAP', rigor='完整8D')
+    db_session.add(capa)
+    db_session.commit()
+
+    labels = CAPAService.get_missing_step_labels(capa.id)
+    assert '負責人' not in labels
+    assert 'D1 成立團隊' in labels
+
+
+def test_update_step_rejects_unknown_rigor(app, db_session):
+    capa = _simplified_capa(eight_d_number='CAPA-RIGOR-BAD')
+    db_session.add(capa)
+    db_session.commit()
+
+    with pytest.raises(ValueError, match='嚴格度'):
+        CAPAService.update_step(capa.id, {'rigor': '簡化3D'})

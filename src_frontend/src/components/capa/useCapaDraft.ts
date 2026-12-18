@@ -131,6 +131,13 @@ export const useCapaDraft = ({
             D0_deadline: draft.d0Deadline || null,
             rigor: draft.d0Rigor,
         }),
+        // 簡化流程的基本資訊列：嚴重度、嚴格度、期限與負責人一次儲存
+        saveBasics: () => saveStep('D0', {
+            D0_severity: draft.d0Severity || null,
+            rigor: draft.d0Rigor,
+            D0_deadline: draft.d0Deadline || null,
+            D1_leader_id: draft.d1Leader || null,
+        }),
         saveD1: () => saveStep('D1', {
             D1_champion_id: draft.d1Champion || null,
             D1_leader_id: draft.d1Leader || null,

@@ -3,7 +3,7 @@ import datetime
 
 import pytest
 
-from backend.models import AuditLog, CorrectiveAction, CustomerComplaint, Role, User
+from backend.models import AuditLog, CorrectiveAction, CustomerComplaint, Inspector, Role, User
 from backend.utils import generate_token
 
 
@@ -50,7 +50,7 @@ def shared_capa(db_session):
         d2_what='問題',
         d3_action='暫時對策',
         d4_root_cause='真因',
-        d6_verified=True,
+        d5_action='永久對策', leader=Inspector(name='負責人'), d6_verified=True,
     )
     db_session.add(capa)
     db_session.flush()

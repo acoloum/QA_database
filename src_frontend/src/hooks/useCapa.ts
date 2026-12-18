@@ -188,7 +188,7 @@ export const CAPA_STATUS_VARIANT: Record<string, string> = {
 
 export const RIGOR_STEPS: Record<string, number[]> = {
     '完整8D': [0, 1, 2, 3, 4, 5, 6, 7, 8],
-    '簡化5D':  [2, 3, 4, 6, 8],
+    '簡化5D':  [2, 3, 4, 5, 6, 8],   // 需與後端 capa_service.RIGOR_STEPS 一致
 };
 
 export const D_STEP_LABELS: Record<number, string> = {

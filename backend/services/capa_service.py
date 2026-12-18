@@ -20,6 +20,18 @@ SEVERITY_RIGOR_MAP = {
 
 VALID_SOURCE_TYPES = {'ncmr', 'complaint'}
 
+# 各嚴格度要走的 D 步驟（前端 hooks/useCapa.ts 的 RIGOR_STEPS 需保持一致）
+# 簡化5D：問題描述 → 暫時對策 → 根本原因 → 永久對策 → 實施驗證 → 結案
+RIGOR_STEPS = {
+    '完整8D': [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    '簡化5D': [2, 3, 4, 5, 6, 8],
+}
+
+
+def rigor_steps(rigor: Optional[str]) -> List[int]:
+    """取得嚴格度對應的步驟；未知或空值視為完整8D（與模型預設一致）。"""
+    return RIGOR_STEPS.get(rigor or '完整8D', RIGOR_STEPS['完整8D'])
+
 # 各 D 步驟顯示名稱（結案檢查訊息用）
 D_STEP_LABELS = {
     0: 'D0 緊急應對', 1: 'D1 成立團隊', 2: 'D2 問題描述',
@@ -325,6 +337,8 @@ class CAPAService:
             if 'rigor' not in data:
                 ca.rigor = SEVERITY_RIGOR_MAP.get(data['D0_severity'], ca.rigor)
         if 'rigor' in data:
+            if data['rigor'] not in RIGOR_STEPS:
+                raise ValueError(f"嚴格度無效：{data['rigor']}")
             ca.rigor = data['rigor']   # 明確 override
 
         # D1
@@ -436,19 +450,26 @@ class CAPAService:
 
     # ── 步驟完成度檢查 ────────────────────────────────────────
     @staticmethod
-    def _missing_steps(ca: CorrectiveAction) -> List[int]:
-        """回傳該嚴格度下尚未完成的步驟編號。
+    def _missing_close_items(ca: CorrectiveAction) -> List[str]:
+        """回傳該嚴格度下結案前尚缺的項目名稱。
         不含 D6（另有專屬 gate）與 D8（於結案動作時填寫）。"""
         progress = CAPAService._calc_progress(ca)
-        steps = [0, 1, 2, 3, 4, 5, 6, 7, 8] if ca.rigor == '完整8D' else [2, 3, 4, 6, 8]
-        return [s for s in steps if s not in (6, 8) and not progress['step_status'][str(s)]]
+        steps = rigor_steps(ca.rigor)
+        missing = [
+            D_STEP_LABELS[s] for s in steps
+            if s not in (6, 8) and not progress['step_status'][str(s)]
+        ]
+        # 簡化流程沒有 D1 團隊分頁，但仍須指定一位負責人
+        if 1 not in steps and not ca.d1_leader_id:
+            missing.insert(0, '負責人')
+        return missing
 
     @staticmethod
     def get_missing_step_labels(capa_id: int) -> List[str]:
         ca = CorrectiveAction.active_query().filter_by(id=capa_id).first()
         if not ca:
             return []
-        return [D_STEP_LABELS[s] for s in CAPAService._missing_steps(ca)]
+        return CAPAService._missing_close_items(ca)
 
     # ── D8 結案 ──────────────────────────────────────────────
     @staticmethod
@@ -502,11 +523,10 @@ class CAPAService:
                 raise APIError('D6 驗證尚未通過，無法結案', code='CAPA_GATE_BLOCKED', status_code=409)
 
         # 步驟完成度 gate：所有步驟（依嚴格度）皆須完成，避免結案後進度未達 100%
-            missing = CAPAService._missing_steps(ca)
+            missing = CAPAService._missing_close_items(ca)
             if missing:
-                labels = '、'.join(D_STEP_LABELS[s] for s in missing)
                 raise APIError(
-                    f'以下步驟尚未完成，無法結案：{labels}',
+                    f'以下步驟尚未完成，無法結案：{"、".join(missing)}',
                     code='CAPA_GATE_BLOCKED',
                     status_code=409,
                 )
@@ -684,12 +704,7 @@ class CAPAService:
     # ── 進度計算 ─────────────────────────────────────────────
     @staticmethod
     def _calc_progress(ca: CorrectiveAction) -> Dict[str, Any]:
-        is_full = ca.rigor == '完整8D'
-        steps = (
-            [0, 1, 2, 3, 4, 5, 6, 7, 8]
-            if is_full
-            else [2, 3, 4, 6, 8]  # 簡化 5D
-        )
+        steps = rigor_steps(ca.rigor)
         # D4 視為完成：彙整欄位、舊欄位、或分析工具（5Why／魚骨圖）任一有內容
         d4_tool_filled = (
             any(

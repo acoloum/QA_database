@@ -23,6 +23,7 @@ import D6Pane from './D6Pane';
 import D7Pane from './D7Pane';
 import D8Pane from './D8Pane';
 import SourceInfoBanner from './SourceInfoBanner';
+import SimplifiedBasicsBar from './SimplifiedBasicsBar';
 import { useCapaDraft } from './useCapaDraft';
 import { useAuth } from '../../context/useAuth';
 
@@ -66,10 +67,13 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         d6ImplDate, setD6ImplDate, d6Result, setD6Result, d6Verified, setD6Verified,
         d7Actions, toggleD7, updateD7Field,
         d8Confirm, setD8Confirm, d8Recog, setD8Recog, handleClose8D,
-        saveD0, saveD1, saveD2, saveD3, saveD4, saveD5, saveD6, saveD7,
+        saveBasics, saveD0, saveD1, saveD2, saveD3, saveD4, saveD5, saveD6, saveD7,
     } = draft;
 
     if (!show) return null;
+
+    // 切換嚴格度後原分頁可能已不在步驟內（例如 D0），改顯示第一個有效步驟
+    const currentTab = steps.some(n => `d${n}` === activeTab) ? activeTab : `d${steps[0]}`;
 
     return (
         <Modal show={show} onHide={onHide} size="xl" backdrop="static" scrollable>
@@ -110,8 +114,22 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                         {/* 來源資訊 */}
                         <SourceInfoBanner capa={capa} />
 
+                        {/* 簡化流程沒有 D0／D1 分頁：以已儲存的嚴格度判斷，切回 8D 前仍可在此儲存 */}
+                        {capa.rigor === '簡化5D' && (
+                            <SimplifiedBasicsBar
+                                severity={d0Severity} setSeverity={handleSeverityChange}
+                                rigor={d0Rigor} setRigor={setD0Rigor}
+                                leader={d1Leader} setLeader={setD1Leader}
+                                deadline={d0Deadline} setDeadline={setD0Deadline}
+                                inspectors={inspectors}
+                                readonly={isReadOnly}
+                                onSave={saveBasics}
+                                saving={updateStep.isPending}
+                            />
+                        )}
+
                         {/* 步驟 Tab 列 */}
-                        <Tab.Container activeKey={activeTab} onSelect={k => k && setActiveTab(k)}>
+                        <Tab.Container activeKey={currentTab} onSelect={k => k && setActiveTab(k)}>
                             <Nav variant="pills" className="mb-3 flex-wrap gap-1">
                                 {steps.map(n => (
                                     <Nav.Item key={n}>

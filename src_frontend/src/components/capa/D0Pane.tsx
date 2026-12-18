@@ -3,6 +3,7 @@ import { Alert, Button, Col, Form, Row, Spinner } from 'react-bootstrap';
 import AttachmentList from '../common/AttachmentList';
 import AttachmentUploader from '../common/AttachmentUploader';
 import type { CAPASeverity } from '../../types';
+import { RIGOR_OPTIONS, SEVERITY_OPTIONS } from './capaOptions';
 
 export interface D0PaneProps {
     symptom: string;
@@ -101,9 +102,7 @@ const D0Pane = ({
                         <Form.Label className="fw-semibold">嚴重度</Form.Label>
                         <Form.Select value={severity} onChange={e => setSeverity(e.target.value as CAPASeverity | '')} disabled={readonly}>
                             <option value="">請選擇</option>
-                            <option value="Critical">Critical（緊急）</option>
-                            <option value="Major">Major（重要）</option>
-                            <option value="Minor">Minor（輕微）</option>
+                            {SEVERITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </Form.Select>
                     </Form.Group>
                 </Col>
@@ -111,8 +110,7 @@ const D0Pane = ({
                     <Form.Group controlId="capa-d0-rigor">
                         <Form.Label className="fw-semibold">嚴格度（可 Override）</Form.Label>
                         <Form.Select value={rigor} onChange={e => setRigor(e.target.value)} disabled={readonly}>
-                            <option value="完整8D">完整 8D（D0-D8）</option>
-                            <option value="簡化5D">簡化 5D（D2,D3,D4,D6,D8）</option>
+                            {RIGOR_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </Form.Select>
                     </Form.Group>
                 </Col>
