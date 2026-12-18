@@ -6,6 +6,7 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from typing import NoReturn
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -508,7 +509,7 @@ def _strict_decimal(value) -> Decimal:
     return parsed
 
 
-def _raise_observation_invalid(value):
+def _raise_observation_invalid(value) -> NoReturn:
     raise MsaValidationError(
         "MSA_OBSERVATION_INVALID",
         "讀值必須是明確且有限的小數，不接受千分位或科學記號",

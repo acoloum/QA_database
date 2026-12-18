@@ -344,6 +344,8 @@ def download_attachment(current_user, att_id: int):
 )
 def delete_attachment(current_user, att_id: int):
     """DELETE /api/attachments/<id>"""
+    # 先給預設值：查詢附件前就發生例外時，例外處理一律走一般錯誤格式
+    is_msa = False
     try:
         att = AttachmentService.get_by_id(att_id)
         if not att:
@@ -361,7 +363,7 @@ def delete_attachment(current_user, att_id: int):
     except MsaServiceError as e:
         return _msa_service_error(e)
     except ValueError as e:
-        if 'is_msa' in locals() and is_msa:
+        if is_msa:
             return _msa_error(
                 'MSA_ATTACHMENT_NOT_FOUND',
                 str(e),
@@ -370,7 +372,7 @@ def delete_attachment(current_user, att_id: int):
             )
         return api_error(str(e), 404, code="NOT_FOUND")
     except PermissionError as e:
-        if 'is_msa' in locals() and is_msa:
+        if is_msa:
             return _msa_error(
                 'MSA_ATTACHMENT_OWNERSHIP_DENIED',
                 str(e),
@@ -379,7 +381,7 @@ def delete_attachment(current_user, att_id: int):
             )
         return api_error(str(e), 403, code="FORBIDDEN")
     except Exception:
-        if 'is_msa' in locals() and is_msa:
+        if is_msa:
             return _msa_error(
                 'MSA_ATTACHMENT_INTERNAL_ERROR',
                 '附件刪除發生未預期錯誤',

@@ -1676,7 +1676,9 @@ class CalibrationService:
         return record
 
     @staticmethod
-    def _lock_template_version(template_version_id: int) -> CalibrationTemplateVersion:
+    def _lock_template_version(
+        template_version_id: int,
+    ) -> Optional[CalibrationTemplateVersion]:
         return db.session.execute(
             select(CalibrationTemplateVersion)
             .where(CalibrationTemplateVersion.id == template_version_id)

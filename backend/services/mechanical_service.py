@@ -314,7 +314,7 @@ def _parse_waived_items(value: Any) -> list[tuple[str, str]]:
 
 def _validate_payload(
     data: Dict[str, Any],
-) -> tuple[Optional[int], NormalizedTraceNumbers]:
+) -> tuple[Optional[int], NormalizedTraceNumbers, list[tuple[str, str]]]:
     if not isinstance(data, dict):
         raise MechanicalValidationError("請求內容必須為物件")
     for field in ("產品尺寸", "材質"):
