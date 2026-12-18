@@ -28,6 +28,9 @@ RIGOR_STEPS = {
 }
 
 
+STEP_KEYS = {f'D{n}' for n in range(9)}
+
+
 def rigor_steps(rigor: Optional[str]) -> List[int]:
     """取得嚴格度對應的步驟；未知或空值視為完整8D（與模型預設一致）。"""
     return RIGOR_STEPS.get(rigor or '完整8D', RIGOR_STEPS['完整8D'])
@@ -102,6 +105,7 @@ class CAPAService:
             ncmr_id        = source_id if source_type == 'ncmr' else None,
             status         = '進行中',
             rigor          = rigor,
+            confirmed_steps = [],   # 預填的 D0／D2 需使用者儲存後才算完成
             d0_symptom     = symptom,
             d0_severity    = severity,
             # D2 從來源預填
@@ -327,6 +331,11 @@ class CAPAService:
             validate_status_transition('CAPA', ca.status, new_status)
             ca.status = new_status
 
+        # 記錄使用者實際儲存過的步驟（前端各分頁儲存時會帶 step）
+        step = data.get('step')
+        if step in STEP_KEYS and ca.confirmed_steps is not None and step not in ca.confirmed_steps:
+            ca.confirmed_steps = [*ca.confirmed_steps, step]   # 指派新 list，JSON 變更才會被偵測
+
         # D0
         _setif(ca, 'd0_symptom',   data, 'D0_symptom')
         _setif(ca, 'd0_criteria',  data, 'D0_criteria')
@@ -375,6 +384,13 @@ class CAPAService:
         _setif(ca, 'd6_result',         data, 'D6_result')
 
         try:
+            # D7：「無需橫展」與勾選項目互斥，先檢查再同步任務
+            if 'D7_not_required' in data:
+                ca.d7_not_required = bool(data['D7_not_required'])
+            d7_actions = data['D7_actions'] if 'D7_actions' in data else (ca.d7_actions or [])
+            if ca.d7_not_required and _any_d7_checked(d7_actions):
+                raise ValueError('已勾選橫展項目時不可同時選擇「無需橫展」')
+
             # D7 橫展（同步處理任務）
             if 'D7_actions' in data:
                 CAPAService._sync_d7_tasks(ca, data['D7_actions'])
@@ -715,15 +731,19 @@ class CAPAService:
             )
             or any(v for v in (ca.d4_fishbone or {}).values() if v)
         )
+        def confirmed(step: str) -> bool:
+            # NULL：此機制上線前的舊單據，沿用「有內容即完成」
+            return ca.confirmed_steps is None or step in ca.confirmed_steps
+
         completed = []
-        if ca.d0_symptom or ca.d0_severity:   completed.append(0)
+        if confirmed('D0') and (ca.d0_symptom or ca.d0_severity): completed.append(0)
         if ca.d1_leader_id:                    completed.append(1)
-        if ca.d2_what or ca.d2:                completed.append(2)
+        if confirmed('D2') and (ca.d2_what or ca.d2): completed.append(2)
         if ca.d3_action or ca.d3 or ca.d3_not_required: completed.append(3)
         if ca.d4_root_cause or ca.d4 or d4_tool_filled: completed.append(4)
         if ca.d5_action or ca.d5:              completed.append(5)
         if ca.d6_verified:                     completed.append(6)
-        if ca.d7_actions:                      completed.append(7)
+        if _any_d7_checked(ca.d7_actions) or ca.d7_not_required: completed.append(7)
         if ca.d8_confirmation:                 completed.append(8)
 
         done_steps = [s for s in steps if s in completed]
@@ -909,6 +929,7 @@ class CAPAService:
             'D6_verified':       ca.d6_verified,
             # D7
             'D7_actions': ca.d7_actions or [],
+            'D7_not_required': bool(ca.d7_not_required),
             'tasks':      tasks,
             # D8
             'D8_close_date':   ca.d8_close_date.isoformat() if ca.d8_close_date else None,
@@ -921,6 +942,10 @@ class CAPAService:
 
 
 # ── 工具函數 ─────────────────────────────────────────────────
+def _any_d7_checked(actions) -> bool:
+    return any(isinstance(a, dict) and a.get('checked') for a in actions or [])
+
+
 def _setif(obj, attr: str, data: dict, key: str, transform=None) -> None:
     if key in data:
         val = data[key]

@@ -3229,6 +3229,10 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     rigor = db.Column('嚴格度', db.String(20), nullable=True, default='完整8D')
     # '完整8D' | '簡化5D'
 
+    # 使用者實際儲存過的步驟，如 ["D0", "D2"]；D0／D2 建立時會預填，需儲存過才算完成。
+    # NULL 表示此機制上線前建立的舊單據，沿用「有內容即完成」（migration 63）
+    confirmed_steps = db.Column('已確認步驟', JsonType, nullable=True)
+
     # --- D0 立案 ---
     d0_symptom   = db.Column('D0_症狀描述',   db.Text, nullable=True)
     d0_criteria  = db.Column('D0_判斷準則',   JsonType,   nullable=True)   # list of strings
@@ -3283,6 +3287,9 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
 
     # --- D7 預防再發 ---
     d7_actions = db.Column('D7_橫展類型', JsonType, nullable=True)
+    # 評估後無需橫向展開；與勾選橫展項目互斥（migration 63）
+    d7_not_required = db.Column('D7_無需橫展', db.Boolean, nullable=False,
+                                default=False, server_default=db.false())
     # [{type:'pfmea'|'control_plan'|'sop'|'training'|'cross_part'|'customer_notify'|'other',
     #   task_id:int, assignee_id:int, due_date:'YYYY-MM-DD', part_nos:[str]}]
     d7 = db.Column('D7_預防再發', db.Text, nullable=True)

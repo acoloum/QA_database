@@ -96,3 +96,17 @@ def test_excel_and_pdf_render_simplified_report():
     pdf = generate_8d_pdf(capa)
     assert isinstance(pdf, BytesIO)
     assert pdf.getvalue().startswith(b'%PDF')
+
+
+def test_full_8d_d7_prints_not_required():
+    capa = _capa(rigor='完整8D', D7_actions=[{'type': 'sop', 'checked': False}], D7_not_required=True)
+    sections = {s.title: dict(s.rows) for s in build_d_sections(capa)}
+
+    assert sections['D7 橫向展開'] == {'橫展項目': '無需橫展'}
+
+
+def test_simplified_fishbone_rows_use_chinese_labels_and_skip_empty():
+    capa = _capa(D4_tool='fishbone', D4_fishbone={'man': ['訓練不足'], 'machine': [''], 'method': []})
+    sections = {s.title: dict(s.rows) for s in build_d_sections(capa)}
+
+    assert sections['D4 根本原因分析'] == {'根本原因': '刀具磨耗', '人員（Man）': '訓練不足'}

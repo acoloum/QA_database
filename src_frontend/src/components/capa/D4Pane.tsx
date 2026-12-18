@@ -15,7 +15,7 @@ export interface D4PaneProps {
     setFishbone: (v: Record<string, string[]>) => void;
     rootCause: string;
     setRootCause: (v: string) => void;
-    /** 簡化流程：根本原因必填在前，5 Why 選填收合，不提供魚骨圖 */
+    /** 簡化流程：根本原因在前，分析工具（5 Why／魚骨圖）選填收合 */
     simplified?: boolean;
     readonly?: boolean;
     onSave: () => void;
@@ -183,6 +183,8 @@ const FishboneEditor = ({ value, onChange, readonly }: {
 };
 
 const hasFiveWhyContent = (rows: FiveWhyRow[]) => rows.some(r => r.why.trim() || r.answer.trim());
+const hasFishboneContent = (data: Record<string, string[]>) =>
+    Object.values(data).some(items => items.some(item => item.trim()));
 
 const RootCauseField = ({ label, value, onChange, readonly }: {
     label: string;
@@ -203,6 +205,43 @@ const RootCauseField = ({ label, value, onChange, readonly }: {
     </Form.Group>
 );
 
+/** 分析工具切換（5 Why／魚骨圖）與對應編輯區，完整與簡化流程共用 */
+const AnalysisTool = ({ tool, setTool, fiveWhy, setFiveWhy, fishbone, setFishbone, readonly }: Pick<
+    D4PaneProps, 'tool' | 'setTool' | 'fiveWhy' | 'setFiveWhy' | 'fishbone' | 'setFishbone' | 'readonly'
+>) => (
+    <>
+        <Form.Group className="mb-3">
+            <Form.Label className="fw-semibold">分析工具</Form.Label>
+            <div className="d-flex gap-3">
+                <Form.Check
+                    type="radio"
+                    id="tool-5why"
+                    label="5 Why"
+                    value="5why"
+                    checked={tool === '5why'}
+                    onChange={() => setTool('5why')}
+                    disabled={readonly}
+                />
+                <Form.Check
+                    type="radio"
+                    id="tool-fishbone"
+                    label="魚骨圖（6M）"
+                    value="fishbone"
+                    checked={tool === 'fishbone'}
+                    onChange={() => setTool('fishbone')}
+                    disabled={readonly}
+                />
+            </div>
+        </Form.Group>
+
+        {tool === '5why' ? (
+            <FiveWhyEditor value={fiveWhy} onChange={setFiveWhy} readonly={readonly} />
+        ) : (
+            <FishboneEditor value={fishbone} onChange={setFishbone} readonly={readonly} />
+        )}
+    </>
+);
+
 const D4Pane = ({
     tool,
     setTool,
@@ -218,11 +257,14 @@ const D4Pane = ({
     saving,
 }: D4PaneProps) => {
     // 草稿在面板掛載後才載入，預設展開與否依內容即時判斷；使用者點過後以點選為準
-    const [fiveWhyToggled, setFiveWhyToggled] = useState<boolean | null>(null);
-    const showFiveWhy = fiveWhyToggled ?? hasFiveWhyContent(fiveWhy ?? []);
+    const [analysisToggled, setAnalysisToggled] = useState<boolean | null>(null);
+    const hasAnalysis = tool === 'fishbone'
+        ? hasFishboneContent(fishbone ?? {})
+        : hasFiveWhyContent(fiveWhy ?? []);
+    const showAnalysis = analysisToggled ?? hasAnalysis;
+    const toolProps = { tool, setTool, fiveWhy, setFiveWhy, fishbone, setFishbone, readonly };
 
-    // 舊資料若已用魚骨圖分析，仍顯示完整版，避免資料看不到
-    if (simplified && tool !== 'fishbone') {
+    if (simplified) {
         return (
             <div>
                 <RootCauseField label="根本原因" value={rootCause} onChange={setRootCause} readonly={readonly} />
@@ -230,15 +272,13 @@ const D4Pane = ({
                     variant="link"
                     size="sm"
                     className="px-0 mt-2"
-                    onClick={() => setFiveWhyToggled(!showFiveWhy)}
-                    aria-expanded={showFiveWhy}
+                    onClick={() => setAnalysisToggled(!showAnalysis)}
+                    aria-expanded={showAnalysis}
                 >
-                    <i className={`bi bi-chevron-${showFiveWhy ? 'up' : 'down'} me-1`} />
-                    5 Why 分析（選填）
+                    <i className={`bi bi-chevron-${showAnalysis ? 'up' : 'down'} me-1`} />
+                    原因分析工具（選填）
                 </Button>
-                {showFiveWhy && (
-                    <FiveWhyEditor value={fiveWhy} onChange={setFiveWhy} readonly={readonly} />
-                )}
+                {showAnalysis && <div className="mt-2"><AnalysisTool {...toolProps} /></div>}
                 <SaveBar onSave={onSave} saving={saving} readonly={readonly} />
             </div>
         );
@@ -246,40 +286,10 @@ const D4Pane = ({
 
     return (
         <div>
-            <Form.Group className="mb-3">
-                <Form.Label className="fw-semibold">分析工具</Form.Label>
-                <div className="d-flex gap-3">
-                    <Form.Check
-                        type="radio"
-                        id="tool-5why"
-                        label="5 Why"
-                        value="5why"
-                        checked={tool === '5why'}
-                        onChange={() => setTool('5why')}
-                        disabled={readonly}
-                    />
-                    <Form.Check
-                        type="radio"
-                        id="tool-fishbone"
-                        label="魚骨圖（6M）"
-                        value="fishbone"
-                        checked={tool === 'fishbone'}
-                        onChange={() => setTool('fishbone')}
-                        disabled={readonly}
-                    />
-                </div>
-            </Form.Group>
-
-            {tool === '5why' ? (
-                <FiveWhyEditor value={fiveWhy} onChange={setFiveWhy} readonly={readonly} />
-            ) : (
-                <FishboneEditor value={fishbone} onChange={setFishbone} readonly={readonly} />
-            )}
-
+            <AnalysisTool {...toolProps} />
             <div className="mt-3">
                 <RootCauseField label="根本原因（彙整）" value={rootCause} onChange={setRootCause} readonly={readonly} />
             </div>
-
             <SaveBar onSave={onSave} saving={saving} readonly={readonly} />
         </div>
     );

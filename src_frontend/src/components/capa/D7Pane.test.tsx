@@ -39,6 +39,8 @@ describe('D7Pane', () => {
         inspectors={inspectors}
         onToggle={onToggle}
         onUpdateField={onUpdateField}
+        notRequired={false}
+        setNotRequired={vi.fn()}
         onSave={onSave}
         saving={false}
       />,
@@ -58,5 +60,25 @@ describe('D7Pane', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '儲存此步驟' }));
     expect(onSave).toHaveBeenCalled();
+  });
+
+  it('有勾選項目時不可選「無需橫展」；選了無需橫展則項目不可勾選', () => {
+    const noop = () => undefined;
+    const base = {
+      tasks: [], inspectors, onToggle: noop, onUpdateField: noop, onSave: noop, saving: false,
+    };
+    const setNotRequired = vi.fn();
+    const { rerender } = render(
+      <D7Pane {...base} actions={actions} notRequired={false} setNotRequired={setNotRequired} />,
+    );
+    expect(screen.getByLabelText('評估後無需橫向展開')).toBeDisabled();
+
+    const unchecked = actions.map(action => ({ ...action, checked: false }));
+    rerender(<D7Pane {...base} actions={unchecked} notRequired={false} setNotRequired={setNotRequired} />);
+    fireEvent.click(screen.getByLabelText('評估後無需橫向展開'));
+    expect(setNotRequired).toHaveBeenCalledWith(true);
+
+    rerender(<D7Pane {...base} actions={unchecked} notRequired setNotRequired={setNotRequired} />);
+    expect(screen.getByRole('checkbox', { name: '教育訓練' })).toBeDisabled();
   });
 });

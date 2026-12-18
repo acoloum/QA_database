@@ -34,6 +34,7 @@ export interface CapaDraftState {
     d6Result: string;
     d6Verified: boolean;
     d7Actions: D7Action[];
+    d7NotRequired: boolean;
     d8Confirm: string;
     d8Recog: string;
 }
@@ -90,6 +91,7 @@ export const createCapaDraft = (capa: CAPADetail): CapaDraftState => {
         d6Result: capa.D6_result ?? '',
         d6Verified: capa.D6_verified ?? false,
         d7Actions: mergeD7Actions(capa.D7_actions ?? []),
+        d7NotRequired: capa.D7_not_required ?? false,
         d8Confirm: capa.D8_confirmation ?? '',
         d8Recog: capa.D8_recognition ?? '',
     };

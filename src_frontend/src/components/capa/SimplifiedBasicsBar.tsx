@@ -1,4 +1,4 @@
-import { Button, Card, Col, Form, Row, Spinner } from 'react-bootstrap';
+import { Badge, Button, Card, Col, Form, Row, Spinner } from 'react-bootstrap';
 
 import type { CAPASeverity } from '../../types';
 import { groupInspectors, inspectorLabel, type InspectorItem } from './capaInspectors';
@@ -17,6 +17,8 @@ export interface SimplifiedBasicsBarProps {
     readonly?: boolean;
     onSave: () => void;
     saving: boolean;
+    /** 有尚未儲存的變更 */
+    dirty?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ const SimplifiedBasicsBar = ({
     readonly,
     onSave,
     saving,
+    dirty,
 }: SimplifiedBasicsBarProps) => {
     const grouped = groupInspectors(inspectors);
 
@@ -46,6 +49,7 @@ const SimplifiedBasicsBar = ({
                 <div className="small fw-semibold text-info-emphasis mb-2">
                     <i className="bi bi-info-circle me-1" />
                     基本資訊（簡化流程）
+                    {dirty && !readonly && <Badge bg="warning" text="dark" className="ms-2">未儲存</Badge>}
                 </div>
                 <Row className="g-2 align-items-end">
                     <Col md={3}>

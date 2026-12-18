@@ -57,7 +57,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         onCloseCapa: data => closeMut.mutate(data),
     });
     const {
-        activeTab, setActiveTab, steps, stepDone, handleSeverityChange,
+        activeTab, setActiveTab, steps, stepDone, stepDirty, basicsDirty, hasUnsavedChanges, handleSeverityChange,
         d0Symptom, setD0Symptom, d0Criteria, setD0Criteria, d0Severity, d0Rigor, setD0Rigor, d0Deadline, setD0Deadline,
         d1Champion, setD1Champion, d1Leader, setD1Leader, d1Members, setD1Members,
         d2What, setD2What, d2Where, setD2Where, d2When, setD2When, d2Who, setD2Who, d2Why, setD2Why, d2How, setD2How, d2HowMany, setD2HowMany,
@@ -65,12 +65,29 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         d4Tool, setD4Tool, d4FiveWhy, setD4FiveWhy, d4Fishbone, setD4Fishbone, d4RootCause, setD4RootCause,
         d5Action, setD5Action, d5PlannedDate, setD5PlannedDate, d5VerifyPlan, setD5VerifyPlan,
         d6ImplDate, setD6ImplDate, d6Result, setD6Result, d6Verified, setD6Verified,
-        d7Actions, toggleD7, updateD7Field,
+        d7Actions, toggleD7, updateD7Field, d7NotRequired, setD7NotRequired,
         d8Confirm, setD8Confirm, d8Recog, setD8Recog, handleClose8D,
         saveBasics, saveD0, saveD1, saveD2, saveD3, saveD4, saveD5, saveD6, saveD7,
     } = draft;
 
     if (!show) return null;
+
+    // 各分頁分開儲存，關閉前提醒尚未儲存的變更，避免悄悄遺失
+    const handleHide = () => {
+        if (!isReadOnly && hasUnsavedChanges
+            && !window.confirm('有尚未儲存的變更（分頁標有「未儲存」），確定要關閉嗎？')) {
+            return;
+        }
+        onHide();
+    };
+
+    // D0／D2 建立時從來源預填，需使用者確認並儲存後才算完成
+    const prefillNotice = (n: number) => !isReadOnly && !stepDone(n) && (
+        <Alert variant="info" className="py-2 small">
+            <i className="bi bi-info-circle me-1" />
+            內容已從來源預填，請確認或修改後按「儲存此步驟」，此步驟才算完成。
+        </Alert>
+    );
 
     // 切換嚴格度後原分頁可能已不在步驟內（例如 D0），改顯示第一個有效步驟
     const currentTab = steps.some(n => `d${n}` === activeTab) ? activeTab : `d${steps[0]}`;
@@ -78,7 +95,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
     const isSimplified = d0Rigor === '簡化5D';
 
     return (
-        <Modal show={show} onHide={onHide} size="xl" backdrop="static" scrollable>
+        <Modal show={show} onHide={handleHide} size="xl" backdrop="static" scrollable>
             <Modal.Header closeButton>
                 <Modal.Title>
                     <i className="bi bi-shield-check me-2 text-primary" />
@@ -127,6 +144,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                 readonly={isReadOnly}
                                 onSave={saveBasics}
                                 saving={updateStep.isPending}
+                                dirty={basicsDirty}
                             />
                         )}
 
@@ -141,6 +159,9 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                                 : <i className="bi bi-circle me-1 text-muted" />
                                             }
                                             {D_STEP_LABELS[n]}
+                                            {stepDirty(n) && (
+                                                <Badge bg="warning" text="dark" className="ms-1">未儲存</Badge>
+                                            )}
                                         </Nav.Link>
                                     </Nav.Item>
                                 ))}
@@ -149,6 +170,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                             <Tab.Content>
                                 {/* ── D0 緊急應對 ──────────────────────────── */}
                                 <Tab.Pane eventKey="d0">
+                                    {prefillNotice(0)}
                                     <D0Pane
                                         symptom={d0Symptom} setSymptom={setD0Symptom}
                                         criteria={d0Criteria} setCriteria={setD0Criteria}
@@ -177,6 +199,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                                 {/* ── D2 問題描述（5W2H）───────────────────── */}
                                 <Tab.Pane eventKey="d2">
+                                    {prefillNotice(2)}
                                     <D2Pane
                                         what={d2What} setWhat={setD2What}
                                         where={d2Where} setWhere={setD2Where}
@@ -256,6 +279,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         readonly={isReadOnly}
                                         onToggle={toggleD7}
                                         onUpdateField={updateD7Field}
+                                        notRequired={d7NotRequired} setNotRequired={setD7NotRequired}
                                         onSave={saveD7}
                                         saving={updateStep.isPending}
                                     />
@@ -329,7 +353,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                             </Button>
                         </>
                     )}
-                    <Button variant="secondary" onClick={onHide}>關閉</Button>
+                    <Button variant="secondary" onClick={handleHide}>關閉</Button>
                 </div>
             </Modal.Footer>
         </Modal>

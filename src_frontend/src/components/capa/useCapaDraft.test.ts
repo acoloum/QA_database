@@ -1,0 +1,85 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { CAPADetail } from '../../types';
+import { createCapaDraft } from './capaDraft';
+import { mergeDraft, useCapaDraft } from './useCapaDraft';
+
+const baseCapa = {
+  id: 1,
+  no: 'CAPA-001',
+  source_type: 'ncmr',
+  source_id: 10,
+  source_info: {},
+  rigor: '完整8D',
+  status: '進行中',
+  D2_what: '外徑超差',
+  D4_root_cause: '',
+  progress: { total_steps: 9, completed_steps: 1, percent: 11, step_status: { '0': false, '2': true } },
+} as unknown as CAPADetail;
+
+describe('mergeDraft', () => {
+  it('保留使用者改過的欄位，其餘採用伺服器新值，目前分頁不變', () => {
+    const baseline = createCapaDraft(baseCapa);
+    const draft = { ...baseline, activeTab: 'd4', d2What: '使用者修改中' };
+    const next = createCapaDraft({ ...baseCapa, D4_root_cause: '已儲存的真因' } as CAPADetail);
+
+    const merged = mergeDraft(draft, baseline, next);
+
+    expect(merged.d2What).toBe('使用者修改中');
+    expect(merged.d4RootCause).toBe('已儲存的真因');
+    expect(merged.activeTab).toBe('d4');
+  });
+});
+
+describe('useCapaDraft', () => {
+  const setup = (capa: CAPADetail) => {
+    const onUpdateStep = vi.fn();
+    const hook = renderHook(
+      ({ current }) => useCapaDraft({
+        capa: current, capaId: current.id, isClosed: false, onUpdateStep, onCloseCapa: vi.fn(),
+      }),
+      { initialProps: { current: capa } },
+    );
+    return { ...hook, onUpdateStep };
+  };
+
+  it('標示未儲存的分頁，儲存某一步並重新載入後不會蓋掉其他分頁的修改', async () => {
+    const { result, rerender } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+    expect(result.current.hasUnsavedChanges).toBe(false);
+
+    act(() => {
+      result.current.setD2What('改過的問題描述');
+      result.current.setD4RootCause('刀具磨耗');
+      result.current.setActiveTab('d4');
+    });
+    expect(result.current.stepDirty(2)).toBe(true);
+    expect(result.current.stepDirty(4)).toBe(true);
+    expect(result.current.hasUnsavedChanges).toBe(true);
+
+    // 只儲存 D4：伺服器回傳 D4 新值，D2 仍是舊值
+    rerender({ current: { ...baseCapa, D4_root_cause: '刀具磨耗' } as CAPADetail });
+    await waitFor(() => expect(result.current.stepDirty(4)).toBe(false));
+    expect(result.current.d2What).toBe('改過的問題描述');
+    expect(result.current.stepDirty(2)).toBe(true);
+    expect(result.current.activeTab).toBe('d4');
+  });
+
+  it('儲存時帶上步驟代號，讓後端記錄已確認', async () => {
+    const { result, onUpdateStep } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+
+    act(() => result.current.saveD2());
+
+    expect(onUpdateStep).toHaveBeenCalledWith(1, expect.objectContaining({ step: 'D2', D2_what: '外徑超差' }));
+  });
+
+  it('步驟完成狀態以後端的數字鍵判斷', async () => {
+    const { result } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+
+    expect(result.current.stepDone(2)).toBe(true);
+    expect(result.current.stepDone(0)).toBe(false);
+  });
+});

@@ -58,21 +58,25 @@ describe('D4Pane', () => {
     expect(setTool).toHaveBeenCalledWith('5why');
   });
 
-  it('簡化流程先填根本原因，5 Why 選填收合且不提供魚骨圖', () => {
+  it('簡化流程先填根本原因，分析工具選填收合', () => {
+    const setTool = vi.fn();
     render(
       <D4Pane
-        tool="5why" setTool={noop} fiveWhy={[]} setFiveWhy={noop}
+        tool="5why" setTool={setTool} fiveWhy={[]} setFiveWhy={noop}
         fishbone={{}} setFishbone={noop} rootCause="刀具磨耗" setRootCause={noop}
         simplified onSave={noop} saving={false}
       />,
     );
 
     expect(screen.getByLabelText('根本原因')).toHaveValue('刀具磨耗');
-    expect(screen.queryByRole('radio', { name: '魚骨圖（6M）' })).not.toBeInTheDocument();
     expect(screen.queryByText('Why 1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '魚骨圖（6M）' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /5 Why 分析（選填）/ }));
+    fireEvent.click(screen.getByRole('button', { name: /原因分析工具（選填）/ }));
     expect(screen.getByText('Why 1')).toBeInTheDocument();
+    // 簡化流程也能選魚骨圖
+    fireEvent.click(screen.getByRole('radio', { name: '魚骨圖（6M）' }));
+    expect(setTool).toHaveBeenCalledWith('fishbone');
   });
 
   it('簡化流程已有 5 Why 內容時預設展開', () => {
@@ -87,7 +91,7 @@ describe('D4Pane', () => {
     expect(screen.getByText('Why 1')).toBeInTheDocument();
   });
 
-  it('簡化流程的舊魚骨圖資料仍以完整版顯示', () => {
+  it('簡化流程已有魚骨圖內容時預設展開', () => {
     render(
       <D4Pane
         tool="fishbone" setTool={noop} fiveWhy={[]} setFiveWhy={noop}
@@ -96,6 +100,7 @@ describe('D4Pane', () => {
       />,
     );
 
+    expect(screen.getByLabelText('根本原因')).toBeInTheDocument();
     expect(screen.getByDisplayValue('人員訓練不足')).toBeInTheDocument();
   });
 });

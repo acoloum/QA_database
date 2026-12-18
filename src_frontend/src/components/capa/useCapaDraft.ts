@@ -42,9 +42,99 @@ const emptyDraft: CapaDraftState = {
     d6Result: '',
     d6Verified: false,
     d7Actions: [],
+    d7NotRequired: false,
     d8Confirm: '',
     d8Recog: '',
 };
+
+/** 各分頁（與簡化流程基本資訊列）儲存時送出的內容；也用來判斷是否有未儲存的變更 */
+export type DraftSection = 'D0' | 'D1' | 'D2' | 'D3' | 'D4' | 'D5' | 'D6' | 'D7' | 'D8' | 'basics';
+
+export const sectionPayload = (section: DraftSection, d: CapaDraftState): Record<string, unknown> => {
+    switch (section) {
+        case 'D0': return {
+            D0_symptom: d.d0Symptom,
+            D0_criteria: d.d0Criteria,
+            D0_severity: d.d0Severity || null,
+            D0_deadline: d.d0Deadline || null,
+            rigor: d.d0Rigor,
+        };
+        case 'basics': return {
+            D0_severity: d.d0Severity || null,
+            rigor: d.d0Rigor,
+            D0_deadline: d.d0Deadline || null,
+            D1_leader_id: d.d1Leader || null,
+        };
+        case 'D1': return {
+            D1_champion_id: d.d1Champion || null,
+            D1_leader_id: d.d1Leader || null,
+            D1_members: d.d1Members,
+        };
+        case 'D2': return {
+            D2_what: d.d2What,
+            D2_where: d.d2Where,
+            D2_when: d.d2When,
+            D2_who: d.d2Who,
+            D2_why: d.d2Why,
+            D2_how: d.d2How,
+            D2_how_many: d.d2HowMany,
+        };
+        case 'D3': return {
+            D3_action: d.d3Action,
+            D3_effective_date: d.d3EffDate || null,
+            D3_verification: d.d3Verif,
+            D3_not_required: d.d3NotRequired,
+        };
+        case 'D4': return {
+            D4_tool: d.d4Tool,
+            D4_five_why: d.d4Tool === '5why' ? d.d4FiveWhy : null,
+            D4_fishbone: d.d4Tool === 'fishbone' ? d.d4Fishbone : null,
+            D4_root_cause: d.d4RootCause,
+        };
+        case 'D5': return {
+            D5_action: d.d5Action,
+            D5_planned_date: d.d5PlannedDate || null,
+            D5_verify_plan: d.d5VerifyPlan,
+        };
+        case 'D6': return {
+            D6_implement_date: d.d6ImplDate || null,
+            D6_result: d.d6Result,
+            D6_verified: d.d6Verified,
+        };
+        case 'D7': return { D7_actions: d.d7Actions, D7_not_required: d.d7NotRequired };
+        // D8 於結案時一併送出；列入比較是為了關閉視窗前提醒
+        case 'D8': return { D8_confirmation: d.d8Confirm, D8_recognition: d.d8Recog };
+    }
+};
+
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const isSectionDirty = (section: DraftSection, draft: CapaDraftState, baseline: CapaDraftState) =>
+    !sameValue(sectionPayload(section, draft), sectionPayload(section, baseline));
+
+/**
+ * 伺服器資料更新（例如儲存某一步後重新查詢）時合併草稿：
+ * 使用者改過、尚未儲存的欄位保留草稿值，其餘欄位改用伺服器最新值；目前分頁不變。
+ */
+export const mergeDraft = (
+    draft: CapaDraftState,
+    baseline: CapaDraftState,
+    next: CapaDraftState,
+): CapaDraftState => {
+    const merged = { ...next, activeTab: draft.activeTab };
+    (Object.keys(next) as (keyof CapaDraftState)[]).forEach(key => {
+        if (key !== 'activeTab' && !sameValue(draft[key], baseline[key])) {
+            (merged as Record<string, unknown>)[key] = draft[key];
+        }
+    });
+    return merged;
+};
+
+interface DraftStore {
+    draft: CapaDraftState;
+    baseline: CapaDraftState;   // 最近一次從伺服器載入的內容
+    loadedId: number | null;
+}
 
 export interface UseCapaDraftParams {
     capa?: CAPADetail | null;
@@ -61,7 +151,11 @@ export const useCapaDraft = ({
     onUpdateStep,
     onCloseCapa,
 }: UseCapaDraftParams) => {
-    const [draft, setDraft] = useState<CapaDraftState>(emptyDraft);
+    const [store, setStore] = useState<DraftStore>({ draft: emptyDraft, baseline: emptyDraft, loadedId: null });
+    const { draft, baseline } = store;
+
+    const setDraft = (update: (prev: CapaDraftState) => CapaDraftState) =>
+        setStore(prev => ({ ...prev, draft: update(prev.draft) }));
 
     const setField = <K extends keyof CapaDraftState>(key: K, value: CapaDraftState[K]) => {
         setDraft(prev => ({ ...prev, [key]: value }));
@@ -72,7 +166,10 @@ export const useCapaDraft = ({
         let cancelled = false;
         queueMicrotask(() => {
             if (cancelled) return;
-            setDraft(createCapaDraft(capa));
+            const next = createCapaDraft(capa);
+            setStore(prev => prev.loadedId === capa.id
+                ? { draft: mergeDraft(prev.draft, prev.baseline, next), baseline: next, loadedId: capa.id }
+                : { draft: next, baseline: next, loadedId: capa.id });
         });
         return () => { cancelled = true; };
     }, [capa]);
@@ -90,9 +187,10 @@ export const useCapaDraft = ({
         [draft.d0Rigor],
     );
 
-    const saveStep = (stepKey: string, payload: Record<string, unknown>) => {
+    const saveSection = (section: DraftSection) => {
         if (!capaId) return;
-        onUpdateStep(capaId, { step: stepKey, ...payload });
+        // step 讓後端記錄「使用者已確認此步驟」（D0／D2 有預填，需儲存過才算完成）
+        onUpdateStep(capaId, { step: section, ...sectionPayload(section, draft) });
     };
 
     const toggleD7 = (idx: number, checked: boolean) => {
@@ -115,67 +213,37 @@ export const useCapaDraft = ({
     };
 
     const stepDone = (n: number) =>
-        capa?.progress?.step_status?.[`D${n}`] === true;
+        capa?.progress?.step_status?.[String(n)] === true;   // 後端鍵為 '0'~'8'
+
+    // 尚未載入（loadedId 為 null）時不算有變更
+    const sectionDirty = (section: DraftSection) =>
+        store.loadedId !== null && isSectionDirty(section, draft, baseline);
+    const stepDirty = (n: number) => sectionDirty(`D${n}` as DraftSection);
+    const hasUnsavedChanges = (
+        ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'basics'] as DraftSection[]
+    ).some(sectionDirty);
 
     return {
         ...draft,
         steps,
         stepDone,
+        stepDirty,
+        basicsDirty: sectionDirty('basics'),
+        hasUnsavedChanges,
         handleSeverityChange,
         toggleD7,
         updateD7Field,
         handleClose8D,
-        saveD0: () => saveStep('D0', {
-            D0_symptom: draft.d0Symptom,
-            D0_criteria: draft.d0Criteria,
-            D0_severity: draft.d0Severity || null,
-            D0_deadline: draft.d0Deadline || null,
-            rigor: draft.d0Rigor,
-        }),
+        saveD0: () => saveSection('D0'),
         // 簡化流程的基本資訊列：嚴重度、嚴格度、期限與負責人一次儲存
-        saveBasics: () => saveStep('D0', {
-            D0_severity: draft.d0Severity || null,
-            rigor: draft.d0Rigor,
-            D0_deadline: draft.d0Deadline || null,
-            D1_leader_id: draft.d1Leader || null,
-        }),
-        saveD1: () => saveStep('D1', {
-            D1_champion_id: draft.d1Champion || null,
-            D1_leader_id: draft.d1Leader || null,
-            D1_members: draft.d1Members,
-        }),
-        saveD2: () => saveStep('D2', {
-            D2_what: draft.d2What,
-            D2_where: draft.d2Where,
-            D2_when: draft.d2When,
-            D2_who: draft.d2Who,
-            D2_why: draft.d2Why,
-            D2_how: draft.d2How,
-            D2_how_many: draft.d2HowMany,
-        }),
-        saveD3: () => saveStep('D3', {
-            D3_action: draft.d3Action,
-            D3_effective_date: draft.d3EffDate || null,
-            D3_verification: draft.d3Verif,
-            D3_not_required: draft.d3NotRequired,
-        }),
-        saveD4: () => saveStep('D4', {
-            D4_tool: draft.d4Tool,
-            D4_five_why: draft.d4Tool === '5why' ? draft.d4FiveWhy : null,
-            D4_fishbone: draft.d4Tool === 'fishbone' ? draft.d4Fishbone : null,
-            D4_root_cause: draft.d4RootCause,
-        }),
-        saveD5: () => saveStep('D5', {
-            D5_action: draft.d5Action,
-            D5_planned_date: draft.d5PlannedDate || null,
-            D5_verify_plan: draft.d5VerifyPlan,
-        }),
-        saveD6: () => saveStep('D6', {
-            D6_implement_date: draft.d6ImplDate || null,
-            D6_result: draft.d6Result,
-            D6_verified: draft.d6Verified,
-        }),
-        saveD7: () => saveStep('D7', { D7_actions: draft.d7Actions }),
+        saveBasics: () => saveSection('basics'),
+        saveD1: () => saveSection('D1'),
+        saveD2: () => saveSection('D2'),
+        saveD3: () => saveSection('D3'),
+        saveD4: () => saveSection('D4'),
+        saveD5: () => saveSection('D5'),
+        saveD6: () => saveSection('D6'),
+        saveD7: () => saveSection('D7'),
         setActiveTab: (value: string) => setField('activeTab', value),
         setD0Symptom: (value: string) => setField('d0Symptom', value),
         setD0Criteria: (value: string[]) => setField('d0Criteria', value),
@@ -205,6 +273,7 @@ export const useCapaDraft = ({
         setD6ImplDate: (value: string) => setField('d6ImplDate', value),
         setD6Result: (value: string) => setField('d6Result', value),
         setD6Verified: (value: boolean) => setField('d6Verified', value),
+        setD7NotRequired: (value: boolean) => setField('d7NotRequired', value),
         setD8Confirm: (value: string) => setField('d8Confirm', value),
         setD8Recog: (value: string) => setField('d8Recog', value),
     };

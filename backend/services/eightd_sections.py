@@ -21,6 +21,13 @@ _D2_EXTRA_FIELDS = [
 ]
 
 
+# 魚骨圖 6M 的中文標籤（與前端 D4Pane 一致）
+_SIX_M_LABELS = {
+    'man': '人員（Man）', 'machine': '機器（Machine）', 'material': '材料（Material）',
+    'method': '方法（Method）', 'measurement': '量測（Measurement）', 'environment': '環境（Environment）',
+}
+
+
 @dataclass(frozen=True)
 class ReportSection:
     title: str      # 中文標題，例如「D3 暫時對策」
@@ -109,8 +116,8 @@ def _analysis_rows(capa) -> List[Row]:
             if isinstance(item, dict) and (item.get('why') or item.get('answer'))
         ]
     return [
-        (key, '、'.join(str(x) for x in items if x))
-        for key, items in (capa.get('D4_fishbone') or {}).items() if items
+        (_SIX_M_LABELS.get(key, key), '、'.join(str(x) for x in items if x))
+        for key, items in (capa.get('D4_fishbone') or {}).items() if any(items or [])
     ]
 
 
@@ -143,7 +150,9 @@ def _d6(capa, _simple) -> ReportSection:
 def _d7(capa, _simple) -> ReportSection:
     checked = [a for a in capa.get('D7_actions') or [] if isinstance(a, dict) and a.get('checked')]
     rows = [(a.get('type', ''), a.get('description') or '') for a in checked]
-    return ReportSection('D7 橫向展開', 'Prevent Recurrence', rows or [('橫展項目', '（無）')])
+    if not rows:
+        rows = [('橫展項目', '無需橫展' if capa.get('D7_not_required') else '（無）')]
+    return ReportSection('D7 橫向展開', 'Prevent Recurrence', rows)
 
 
 def _d8(capa, simple) -> ReportSection:

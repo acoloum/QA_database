@@ -18,7 +18,7 @@ export interface CAPAProgress {
     total_steps: number;
     completed_steps: number;
     percent: number;
-    step_status: Record<string, boolean>;
+    step_status: Record<string, boolean>;   // 鍵為步驟編號字串 '0'~'8'
 }
 
 export interface CAPALinkedComplaint {
@@ -72,6 +72,7 @@ export interface CAPADetail {
     D6_result?: string | null;
     D6_verified?: boolean;
     D7_actions?: D7Action[];
+    D7_not_required?: boolean;
     tasks?: ActionTask[];
     D8_close_date?: string | null;
     D8_confirmation?: string | null;

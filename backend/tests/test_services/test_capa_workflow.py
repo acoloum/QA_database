@@ -428,3 +428,51 @@ def test_d3_not_required_counts_as_done_and_serializes(app, db_session):
 
     assert result['D3_not_required'] is True
     assert result['progress']['step_status']['3'] is True
+
+
+# ── 完成判定：預填不算完成、D7 需明確選擇 ──────────────────────────
+
+def test_prefilled_d0_d2_count_as_done_only_after_user_saves(app, db_session):
+    """建立時從來源預填的 D0／D2 不算完成，使用者儲存該步驟後才算。"""
+    ncmr = NCMR(ncmr_number='NCMR-PREFILL', source='進料', description='外徑超差',
+                vendor='測試廠商', quantity=10, defect_quantity=2, status='待處理')
+    db_session.add(ncmr)
+    db_session.commit()
+
+    created = CAPAService.create_from_source('ncmr', ncmr.id, severity='Major')
+    assert created['D2_what'] == '外徑超差'          # 仍會預填
+    status = created['progress']['step_status']
+    assert status['0'] is False and status['2'] is False
+
+    result = CAPAService.update_step(created['id'], {'step': 'D2', 'D2_what': '外徑超差'})
+    assert result['progress']['step_status']['2'] is True
+    assert result['progress']['step_status']['0'] is False
+
+    result = CAPAService.update_step(created['id'], {'step': 'D0', 'D0_symptom': '外徑超差'})
+    assert result['progress']['step_status']['0'] is True
+
+
+def test_d7_done_requires_checked_item_or_explicit_not_required(app, db_session):
+    capa = _simplified_capa(eight_d_number='CAPA-D7-DONE', rigor='完整8D')
+    db_session.add(capa)
+    db_session.commit()
+
+    unchecked = [{'type': 'sop', 'checked': False}]
+    result = CAPAService.update_step(capa.id, {'D7_actions': unchecked})
+    assert result['progress']['step_status']['7'] is False
+
+    result = CAPAService.update_step(capa.id, {'D7_actions': unchecked, 'D7_not_required': True})
+    assert result['D7_not_required'] is True
+    assert result['progress']['step_status']['7'] is True
+
+
+def test_d7_not_required_conflicts_with_checked_items(app, db_session):
+    capa = _simplified_capa(eight_d_number='CAPA-D7-CONFLICT', rigor='完整8D')
+    db_session.add(capa)
+    db_session.commit()
+
+    with pytest.raises(ValueError, match='無需橫展'):
+        CAPAService.update_step(capa.id, {
+            'D7_actions': [{'type': 'sop', 'checked': True}],
+            'D7_not_required': True,
+        })
