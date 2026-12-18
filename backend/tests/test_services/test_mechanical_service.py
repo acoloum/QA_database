@@ -265,6 +265,35 @@ def test_list_filters_by_size(db_session):
     assert res2["total"] == 0
 
 
+def test_list_filters_by_extrusion_number(db_session):
+    """擠製編號模糊篩選只比對擠製編號，不會誤中 T4 爐號。"""
+    MechanicalService.create(_payload(), user_id=None)
+
+    assert MechanicalService.get_list({"extrusion_no": "d35"})["total"] == 1
+    assert MechanicalService.get_list({"extrusion_no": "  010761 "})["total"] == 1
+    # 「011313」只出現在 T4 爐號
+    assert MechanicalService.get_list({"extrusion_no": "011313"})["total"] == 0
+
+
+def test_list_filters_by_t4_furnace_number(db_session):
+    """T4 爐號模糊篩選只比對 T4 爐號；多筆爐號時不會重複計數。"""
+    MechanicalService.create(_payload(), user_id=None)
+
+    res = MechanicalService.get_list({"t4_furnace_no": "T42"})
+    assert res["total"] == 1
+    assert len(res["data"]) == 1
+    assert MechanicalService.get_list({"t4_furnace_no": "011314"})["total"] == 1
+    # 「D35」只出現在擠製編號
+    assert MechanicalService.get_list({"t4_furnace_no": "D35"})["total"] == 0
+    # 兩條件同時給時取交集
+    assert MechanicalService.get_list(
+        {"extrusion_no": "D35", "t4_furnace_no": "011313"}
+    )["total"] == 1
+    assert MechanicalService.get_list(
+        {"extrusion_no": "D35", "t4_furnace_no": "999"}
+    )["total"] == 0
+
+
 def test_list_filters_by_id(db_session):
     """依 ID 精確定位單筆（供稽核清單逐筆調閱）。"""
     new_id = MechanicalService.create(_payload(), user_id=None)

@@ -27,6 +27,8 @@ export default function MechanicalTestListPage() {
   const [testId, setTestId] = useState('');
   const [size, setSize] = useState('');
   const [material, setMaterial] = useState('');
+  const [extrusionNo, setExtrusionNo] = useState('');
+  const [t4FurnaceNo, setT4FurnaceNo] = useState('');
   const [vendorId, setVendorId] = useState('');
   const [judgementStatus, setJudgementStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -45,6 +47,8 @@ export default function MechanicalTestListPage() {
     setTestId('');
     setSize('');
     setMaterial('');
+    setExtrusionNo('');
+    setT4FurnaceNo('');
     setVendorId('');
     setJudgementStatus('');
     setDateFrom('');
@@ -52,7 +56,8 @@ export default function MechanicalTestListPage() {
     setPage(1);
   };
   const hasActiveFilter = Boolean(
-    testId || size || material || vendorId || judgementStatus || dateFrom || dateTo,
+    testId || size || material || extrusionNo || t4FurnaceNo || vendorId
+      || judgementStatus || dateFrom || dateTo,
   );
 
   const { data: vendors = [] } = useQuery({
@@ -65,6 +70,8 @@ export default function MechanicalTestListPage() {
       id: testId || undefined,
       product_size: size || undefined,
       material: material || undefined,
+      extrusion_no: extrusionNo.trim() || undefined,
+      t4_furnace_no: t4FurnaceNo.trim() || undefined,
       vendor_id: vendorId || undefined,
       judgement_status: judgementStatus || undefined,
       date_from: dateFrom || undefined,
@@ -72,7 +79,10 @@ export default function MechanicalTestListPage() {
       page,
       page_size: pageSize,
     }),
-    [testId, size, material, vendorId, judgementStatus, dateFrom, dateTo, page, pageSize],
+    [
+      testId, size, material, extrusionNo, t4FurnaceNo, vendorId, judgementStatus,
+      dateFrom, dateTo, page, pageSize,
+    ],
   );
 
   const { data, isLoading, isError } = useQuery({
@@ -143,6 +153,26 @@ export default function MechanicalTestListPage() {
                     placeholder="材質"
                     value={material}
                     onChange={(event) => changeFilter(setMaterial, event.target.value)}
+                  />
+                </Col>
+                <Col md={2}>
+                  <Form.Label htmlFor="mechanical-extrusion-no">擠製編號</Form.Label>
+                  <Form.Control
+                    id="mechanical-extrusion-no"
+                    size="sm"
+                    placeholder="擠製編號"
+                    value={extrusionNo}
+                    onChange={(event) => changeFilter(setExtrusionNo, event.target.value)}
+                  />
+                </Col>
+                <Col md={2}>
+                  <Form.Label htmlFor="mechanical-t4-furnace-no">T4爐號</Form.Label>
+                  <Form.Control
+                    id="mechanical-t4-furnace-no"
+                    size="sm"
+                    placeholder="T4爐號"
+                    value={t4FurnaceNo}
+                    onChange={(event) => changeFilter(setT4FurnaceNo, event.target.value)}
                   />
                 </Col>
                 <Col md={2}>

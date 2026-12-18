@@ -692,6 +692,18 @@ class MechanicalService:
             vendor_id = parse_vendor_id(args.get("vendor_id"))
             if vendor_id is not None:
                 query = query.filter(MechanicalTest.vendor_id == vendor_id)
+        # 擠製編號／T4爐號存在子表（一筆檢驗可有多個編號），以 EXISTS 篩選避免 JOIN 造成重複列
+        for arg_name, trace_type in (
+            ("extrusion_no", TRACE_TYPE_EXTRUSION),
+            ("t4_furnace_no", TRACE_TYPE_T4_FURNACE),
+        ):
+            keyword = str(args.get(arg_name) or "").strip()
+            if keyword:
+                query = query.filter(exists(select(1).where(
+                    MechanicalTraceNumber.test_id == MechanicalTest.id,
+                    MechanicalTraceNumber.trace_type == trace_type,
+                    ilike_contains(MechanicalTraceNumber.number, keyword),
+                )))
         if args.get("date_from"):
             query = query.filter(MechanicalTest.test_date >= _parse_date(args["date_from"]))
         if args.get("date_to"):

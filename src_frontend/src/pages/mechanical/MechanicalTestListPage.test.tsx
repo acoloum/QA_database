@@ -147,6 +147,36 @@ describe('MechanicalTestListPage', () => {
     });
   });
 
+  it('以擠製編號與 T4爐號篩選，並可一鍵清除', async () => {
+    renderPage();
+
+    await screen.findByText('62.5 x 2.3');
+    fireEvent.change(screen.getByLabelText('擠製編號'), {
+      target: { value: ' 010761 ' },
+    });
+    fireEvent.change(screen.getByLabelText('T4爐號'), {
+      target: { value: 'T42' },
+    });
+
+    await waitFor(() => {
+      expect(mechanicalApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+        extrusion_no: '010761',
+        t4_furnace_no: 'T42',
+        page: 1,
+      }));
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
+    await waitFor(() => {
+      expect(mechanicalApi.list).toHaveBeenLastCalledWith(expect.objectContaining({
+        extrusion_no: undefined,
+        t4_furnace_no: undefined,
+      }));
+    });
+    expect(screen.getByLabelText('擠製編號')).toHaveValue('');
+    expect(screen.getByLabelText('T4爐號')).toHaveValue('');
+  });
+
   it.each([
     ['NG', 'NG'],
     ['OK', 'OK'],
