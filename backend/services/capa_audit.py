@@ -52,6 +52,7 @@ STEP_AUDIT_FIELDS: Dict[str, Tuple[str, str]] = {
 
 ACTION_LABELS = {
     'create': '建立', 'update': '修改', 'close': '結案', 'reopen': '重新開啟', 'delete': '刪除',
+    'follow_up': '效果追蹤',
 }
 
 # 單次查詢的歷程筆數上限（清單需有界）
@@ -131,6 +132,10 @@ def _history_entry(log: AuditLog, names: Dict[int, str]) -> Dict[str, Any]:
         entry['note'] = new.get('reason')
     elif log.action == 'close':
         entry['note'] = old.get('d8_confirmation') or None
+        if new.get('follow_up_due'):
+            entry['note'] = f"效果追蹤日：{new['follow_up_due']}"
+    elif log.action == 'follow_up':
+        entry['note'] = f"{new.get('verdict', '')}：{new.get('result', '')}"
     return entry
 
 

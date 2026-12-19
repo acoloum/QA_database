@@ -9,6 +9,7 @@ import {
     useCapaCloseGate,
     useCloseCapa,
     useReopenCapa,
+    useRecordCapaFollowUp,
     CAPA_SEVERITY_VARIANT,
     D_STEP_LABELS,
 } from '../../hooks/useCapa';
@@ -26,6 +27,7 @@ import SourceInfoBanner from './SourceInfoBanner';
 import SimplifiedBasicsBar from './SimplifiedBasicsBar';
 import ReopenCapaDialog from './ReopenCapaDialog';
 import CloseCapaDialog from './CloseCapaDialog';
+import CapaFollowUpPanel from './CapaFollowUpPanel';
 import ReopenHistory from './ReopenHistory';
 import CapaHistoryDialog from './CapaHistoryDialog';
 import ReportExportButtons from './ReportExportButtons';
@@ -51,6 +53,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
     const closeGate   = useCapaCloseGate(capaId);
     const closeMut    = useCloseCapa();
     const reopenMut   = useReopenCapa();
+    const followUpMut = useRecordCapaFollowUp();
     const [showReopen, setShowReopen] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
     const [showCloseConfirm, setShowCloseConfirm] = useState(false);
@@ -321,6 +324,16 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         onClose={() => setShowCloseConfirm(true)}
                                         closing={closeMut.isPending}
                                     />
+                                    {isClosed && (
+                                        <CapaFollowUpPanel
+                                            key={capa.follow_up?.due ?? 'none'}
+                                            followUp={capa.follow_up}
+                                            submitting={followUpMut.isPending}
+                                            onSubmit={(verdict, result) =>
+                                                followUpMut.mutate({ id: capa.id, verdict, result })}
+                                            onReopen={() => setShowReopen(true)}
+                                        />
+                                    )}
                                 </Tab.Pane>
                             </Tab.Content>
                         </Tab.Container>

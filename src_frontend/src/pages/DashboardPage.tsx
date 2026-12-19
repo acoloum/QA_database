@@ -8,6 +8,7 @@ import TrendChart from '../components/dashboard/TrendChart';
 import DateFilter from '../components/dashboard/DateFilter';
 import MyTasksWidget from '../components/common/MyTasksWidget';
 import OverdueCapaWidget from '../components/dashboard/OverdueCapaWidget';
+import CapaFollowUpWidget from '../components/dashboard/CapaFollowUpWidget';
 import OverdueComplaintWidget from '../components/dashboard/OverdueComplaintWidget';
 import RecentRepeatsWidget from '../components/dashboard/RecentRepeatsWidget';
 import { useDashboardStats } from '../hooks/useDashboard';
@@ -64,12 +65,17 @@ const DashboardPage = () => {
                     <OverdueCapaWidget />
                 </Col>
             </Row>
-            <Row className="g-3">
+            <Row className="g-3 mb-4">
                 <Col lg={6}>
                     <OverdueComplaintWidget />
                 </Col>
                 <Col lg={6}>
                     <RecentRepeatsWidget />
+                </Col>
+            </Row>
+            <Row className="g-3">
+                <Col lg={6}>
+                    <CapaFollowUpWidget />
                 </Col>
             </Row>
         </div>

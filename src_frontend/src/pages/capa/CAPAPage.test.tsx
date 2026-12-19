@@ -105,4 +105,18 @@ describe('CAPAPage', () => {
     expect(screen.getByText('2026-11-01')).not.toHaveClass('text-danger');
     listState.items = [];
   });
+
+  it('已結案列顯示效果追蹤提示與判定', () => {
+    listState.items = [
+      { ...listItem(1, '已結案'), follow_up_due: '2026-12-10', days_to_follow_up: -2 },
+      { ...listItem(2, '已結案'), follow_up_due: '2027-03-01', days_to_follow_up: 70 },
+      { ...listItem(3, '已結案'), follow_up_due: '2026-12-01', follow_up_verdict: '再發生' },
+    ];
+    renderPage('/capa');
+
+    expect(screen.getByText('追蹤逾期 2 天')).toHaveAttribute('title', '效果追蹤日：2026-12-10');
+    expect(screen.getByText('70 天後追蹤')).toBeInTheDocument();
+    expect(screen.getByText('追蹤：再發生')).toBeInTheDocument();
+    listState.items = [];
+  });
 });

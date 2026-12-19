@@ -86,6 +86,17 @@ export interface CAPADetail {
     created_at?: string;
     closed_at?: string | null;
     reopen_history?: CAPAReopenRecord[];
+    /** 結案後效果追蹤；due 為 null 表示結案時未設定 */
+    follow_up?: CAPAFollowUp;
+}
+
+/** 結案後效果追蹤 */
+export interface CAPAFollowUp {
+    due: string | null;
+    verdict: '有效' | '再發生' | null;
+    result: string | null;
+    done_date: string | null;
+    by: string | null;
 }
 
 /** 異動歷程的單一欄位變更（值已轉為顯示文字，空值為空字串） */
@@ -132,6 +143,10 @@ export interface CAPAListItem {
     progress_percent: number;
     vendor?: string | null;
     ncmr_description?: string | null;
+    follow_up_due?: string | null;
+    follow_up_verdict?: '有效' | '再發生' | null;
+    /** 已結案且尚未登錄追蹤時距追蹤日的天數（負數為逾期）；其餘為 null */
+    days_to_follow_up?: number | null;
 }
 
 export interface VendorPerformance {

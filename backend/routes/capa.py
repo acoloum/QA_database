@@ -170,7 +170,8 @@ def close_capa(current_user, capa_id: int):
 
     Body:
     {
-      "D8_confirmation": "效果確認（必填：追蹤期間／批數、結果、是否再發生）"
+      "D8_confirmation": "效果確認（必填：追蹤期間／批數、結果、是否再發生）",
+      "follow_up_due": "2027-03-19"   // 結案後效果追蹤日（選填，須晚於今天）
     }
     """
     data = request.get_json() or {}
@@ -179,9 +180,40 @@ def close_capa(current_user, capa_id: int):
         return api_error('D8 效果確認為必填，請填寫追蹤期間、結果與是否再發生', 400, code="VALIDATION_ERROR")
     try:
         result = CAPAService.close(
-            capa_id      = capa_id,
-            confirmation = confirmation,
-            actor_id     = current_user.id,
+            capa_id       = capa_id,
+            confirmation  = confirmation,
+            actor_id      = current_user.id,
+            follow_up_due = parse_optional_date(data.get('follow_up_due'), '效果追蹤日'),
+        )
+        return jsonify(result), 200
+    except APIError as e:
+        return jsonify(e.to_dict()), e.status_code
+    except ValueError as e:
+        return api_error(str(e), 400, code="VALIDATION_ERROR")
+
+
+# ── 結案後效果追蹤 ───────────────────────────────────────────
+@capa_bp.route('/api/capas/follow-ups-due', methods=['GET'])
+@auth_required
+@require_permission('capa.view')
+def capa_follow_ups_due(current_user):
+    """GET /api/capas/follow-ups-due — 已結案、追蹤日在 7 天內或已過、尚未登錄追蹤的 CAPA"""
+    limit = bounded_int(request.args.get('limit'), 100, 1, 500)
+    return jsonify(CAPAService.follow_ups_due(limit=limit)), 200
+
+
+@capa_bp.route('/api/capas/<int:capa_id>/follow-up', methods=['POST'])
+@auth_required
+@require_permission('capa.close')
+def record_capa_follow_up(current_user, capa_id: int):
+    """POST /api/capas/<id>/follow-up — 登錄效果追蹤
+
+    Body: {"verdict": "有效" | "再發生", "result": "追蹤結果（必填）"}
+    """
+    data = request.get_json() or {}
+    try:
+        result = CAPAService.record_follow_up(
+            capa_id, data.get('verdict'), data.get('result'), actor_id=current_user.id,
         )
         return jsonify(result), 200
     except APIError as e:

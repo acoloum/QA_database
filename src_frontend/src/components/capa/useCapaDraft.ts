@@ -156,7 +156,7 @@ export interface UseCapaDraftParams {
     capaId: number | null;
     isClosed: boolean;
     onUpdateStep: (id: number, data: Record<string, unknown>) => void;
-    onCloseCapa: (data: { id: number; D8_confirmation: string }) => void;
+    onCloseCapa: (data: { id: number; D8_confirmation: string; follow_up_due: string | null }) => void;
 }
 
 export const useCapaDraft = ({
@@ -232,9 +232,9 @@ export const useCapaDraft = ({
         }));
     };
 
-    const handleClose8D = () => {
+    const handleClose8D = (followUpDue: string | null = null) => {
         if (!capaId || !draft.d8Confirm.trim()) return;
-        onCloseCapa({ id: capaId, D8_confirmation: draft.d8Confirm });
+        onCloseCapa({ id: capaId, D8_confirmation: draft.d8Confirm, follow_up_due: followUpDue });
     };
 
     const stepDone = (n: number) =>

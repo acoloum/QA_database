@@ -212,10 +212,17 @@ def _d7(capa, _simple) -> ReportSection:
 
 
 def _d8(capa, _simple) -> ReportSection:
-    return ReportSection('D8 結案確認', 'Closure', [
+    rows = [
         ('效果確認', _v(capa, 'D8_confirmation')),
         ('結案日期', _v(capa, 'D8_close_date')),
-    ])
+    ]
+    follow = capa.get('follow_up') or {}
+    if follow.get('due'):
+        rows.append(('效果追蹤日', str(follow['due'])))
+        if follow.get('done_date'):
+            rows.append(('追蹤結果', f"{follow.get('verdict') or ''}（{follow['done_date']}）："
+                                     f"{follow.get('result') or ''}"))
+    return ReportSection('D8 結案確認', 'Closure', rows)
 
 
 _BUILDERS: Dict[int, Callable[[Dict[str, Any], bool], ReportSection]] = {

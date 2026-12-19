@@ -67,6 +67,7 @@ export const capaKeys = {
     d6GateRoot: ['d6Gate'] as const,
     d6Gate: (capaId: Id) => ['d6Gate', capaId] as const,
     overdue: ['overdueCapas'] as const,
+    followUpsDue: ['capaFollowUpsDue'] as const,
 };
 
 // ---------- 重工 ----------

@@ -43,6 +43,13 @@ ICA_STATUSES = ('已解除', '持續保留')
 MAX_CONTAINMENT_ROWS = 20
 # 重新開啟原因上限
 REOPEN_REASON_MAX = 500
+
+# 結案後效果追蹤：預設結案後 90 天（選填），到期前 FOLLOW_UP_REMIND_DAYS 天起列入提醒
+FOLLOW_UP_DEFAULT_DAYS = 90
+FOLLOW_UP_REMIND_DAYS = 7
+FOLLOW_UP_MAX_DAYS = 730
+FOLLOW_UP_VERDICTS = ('有效', '再發生')
+FOLLOW_UP_RESULT_MAX = 1000
 # 清單關鍵字長度上限
 KEYWORD_MAX = 100
 
@@ -341,6 +348,7 @@ class CAPAService:
         ('狀態', 9), ('進度(%)', 9), ('負責人', 12), ('建立日期', 17),
         ('目標結案日', 14), ('D3 暫時對策', 30), ('D4 根本原因', 30),
         ('D5 永久對策', 30), ('D6 驗證通過', 11), ('D8 結案日期', 12),
+        ('效果追蹤日', 12), ('追蹤判定', 9),
     )
 
     _SOURCE_TYPE_LABELS = {'ncmr': 'NCMR', 'complaint': '客訴'}
@@ -378,6 +386,7 @@ class CAPAService:
                 ca.created_at, ca.d0_deadline,
                 ca.d3_action or ca.d3, ca.d4_root_cause or ca.d4, ca.d5_action or ca.d5,
                 bool(ca.d6_verified), ca.d8_close_date,
+                ca.follow_up_due, ca.follow_up_verdict,
             ]
 
         return build_list_workbook(
@@ -610,7 +619,11 @@ class CAPAService:
         confirmation: str,
         *,
         actor_id: Optional[int],
+        follow_up_due: Optional[date] = None,
     ) -> Dict[str, Any]:
+        """follow_up_due：結案後效果追蹤日（選填），須晚於今天、兩年內。"""
+        if follow_up_due is not None:
+            validate_follow_up_due(follow_up_due, date.today())
         try:
             ca = db.session.execute(
                 db.select(CorrectiveAction)
@@ -660,6 +673,7 @@ class CAPAService:
             ca.d8_confirmation = confirmation
             ca.d8_close_date = date.today()
             ca.closed_at = datetime.now(timezone.utc)
+            ca.follow_up_due = follow_up_due
 
         # CAPA 結案時，若來源為 NCMR，自動更新 NCMR 狀態為「矯正完成」
             if ncmr:
@@ -684,6 +698,7 @@ class CAPAService:
                     'capa': CAPAService._audit_snapshot(ca),
                     'source': CAPAService._source_audit_snapshot(ncmr or complaint),
                     'linked_complaints': [CAPAService._source_audit_snapshot(c) for c in linked],
+                    'follow_up_due': follow_up_due,
                 },
             )
             result = CAPAService._to_dict(ca)
@@ -692,6 +707,67 @@ class CAPAService:
         except Exception:
             db.session.rollback()
             raise
+
+    # ── 結案後效果追蹤 ───────────────────────────────────────
+    @staticmethod
+    def record_follow_up(
+        capa_id: int, verdict: str, result: str, *, actor_id: Optional[int],
+    ) -> Dict[str, Any]:
+        """登錄結案後的效果追蹤結果；判定為「再發生」時由使用者決定是否重新開啟。"""
+        result = (result or '').strip()
+        if verdict not in FOLLOW_UP_VERDICTS:
+            raise ValueError('追蹤判定必須為「有效」或「再發生」')
+        if not result:
+            raise ValueError('請填寫追蹤結果')
+        if len(result) > FOLLOW_UP_RESULT_MAX:
+            raise ValueError(f'追蹤結果不可超過 {FOLLOW_UP_RESULT_MAX} 字')
+        try:
+            ca = db.session.execute(
+                db.select(CorrectiveAction)
+                .where(CorrectiveAction.id == capa_id, CorrectiveAction.deleted_at.is_(None))
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+            if not ca:
+                raise NotFoundError('CAPA 不存在')
+            if ca.status != '已結案' or not ca.follow_up_due:
+                raise APIError('此 CAPA 沒有待登錄的效果追蹤', code='INVALID_STATE', status_code=409)
+            if ca.follow_up_done_date:
+                raise APIError('效果追蹤已登錄，不可重複登錄', code='INVALID_STATE', status_code=409)
+
+            ca.follow_up_verdict = verdict
+            ca.follow_up_result = result
+            ca.follow_up_done_date = date.today()
+            ca.follow_up_by_id = actor_id
+            AuditService.record(
+                actor_id=actor_id,
+                action='follow_up',
+                module='CAPA',
+                record_id=ca.id,
+                old_value={'follow_up_due': ca.follow_up_due},
+                new_value={'follow_up_due': ca.follow_up_due, 'verdict': verdict, 'result': result},
+            )
+            data = CAPAService._to_dict(ca)
+            db.session.commit()
+            return data
+        except Exception:
+            db.session.rollback()
+            raise
+
+    @staticmethod
+    def follow_ups_due(*, limit: int = 100) -> List[Dict[str, Any]]:
+        """已結案、尚未登錄追蹤且追蹤日在 FOLLOW_UP_REMIND_DAYS 天內（含已逾期）的 CAPA。"""
+        today = date.today()
+        items = CorrectiveAction.active_query().options(
+            joinedload(CorrectiveAction.leader),
+            joinedload(CorrectiveAction.owner),
+        ).filter(
+            CorrectiveAction.status == '已結案',
+            CorrectiveAction.follow_up_due.isnot(None),
+            CorrectiveAction.follow_up_done_date.is_(None),
+            CorrectiveAction.follow_up_due <= today + timedelta(days=FOLLOW_UP_REMIND_DAYS),
+        ).order_by(CorrectiveAction.follow_up_due.asc(), CorrectiveAction.id).limit(limit).all()
+        return CAPAService._to_list_dicts(items)
 
     @staticmethod
     def _lock_close_sources(
@@ -750,12 +826,22 @@ class CAPAService:
                 'linked_complaints': [CAPAService._source_audit_snapshot(c) for c in linked],
                 'd8_close_date': ca.d8_close_date,
                 'd8_confirmation': ca.d8_confirmation,
+                'follow_up': {
+                    'due': ca.follow_up_due, 'verdict': ca.follow_up_verdict,
+                    'done_date': ca.follow_up_done_date,
+                },
             }
 
             ca.status = '進行中'
             ca.d8_confirmation = None
             ca.d8_close_date = None
             ca.closed_at = None
+            # 追蹤屬於該次結案；重新結案時再重新設定（歷程留在操作日誌）
+            ca.follow_up_due = None
+            ca.follow_up_result = None
+            ca.follow_up_verdict = None
+            ca.follow_up_done_date = None
+            ca.follow_up_by_id = None
 
             # 結案時由 CAPA 帶動的來源狀態一併退回；NCMR 已由使用者另行結案者不動
             if ncmr and ncmr.status == '矯正完成':
@@ -1062,6 +1148,13 @@ class CAPAService:
             'progress_percent': CAPAService._calc_progress(ca)['percent'],
             'vendor':          vendor,
             'ncmr_description': description,
+            'follow_up_due':   ca.follow_up_due.isoformat() if ca.follow_up_due else None,
+            'follow_up_verdict': ca.follow_up_verdict,
+            # 已結案且尚未登錄追蹤時，距追蹤日的天數（負數為逾期）；其餘為 None
+            'days_to_follow_up': (
+                (ca.follow_up_due - date.today()).days
+                if ca.status == '已結案' and ca.follow_up_due and not ca.follow_up_done_date else None
+            ),
         }
 
     # ── 序列化（明細用）─────────────────────────────────────
@@ -1170,6 +1263,13 @@ class CAPAService:
             # D8
             'D8_close_date':   ca.d8_close_date.isoformat() if ca.d8_close_date else None,
             'D8_confirmation': ca.d8_confirmation,
+            'follow_up': {
+                'due':       ca.follow_up_due.isoformat() if ca.follow_up_due else None,
+                'verdict':   ca.follow_up_verdict,
+                'result':    ca.follow_up_result,
+                'done_date': ca.follow_up_done_date.isoformat() if ca.follow_up_done_date else None,
+                'by':        ca.follow_up_by.username if ca.follow_up_by else None,
+            },
             # 時間戳
             'created_at': ca.created_at.isoformat() if ca.created_at else None,
             'closed_at':  ca.closed_at.isoformat() if ca.closed_at else None,
@@ -1178,6 +1278,14 @@ class CAPAService:
 
 
 # ── 工具函數 ─────────────────────────────────────────────────
+def validate_follow_up_due(due: date, today: date) -> None:
+    """效果追蹤日須晚於今天，且不超過 FOLLOW_UP_MAX_DAYS 天。"""
+    if due <= today:
+        raise ValueError('效果追蹤日須晚於今天')
+    if due > today + timedelta(days=FOLLOW_UP_MAX_DAYS):
+        raise ValueError('效果追蹤日不可超過結案後兩年')
+
+
 def target_deadline(opened: date, severity: Optional[str]) -> Optional[date]:
     """依嚴重度推算目標結案日；嚴重度未知時回傳 None。"""
     days = SEVERITY_TARGET_DAYS.get(severity or '')

@@ -12,6 +12,7 @@ import ConfirmActionModal, { type ConfirmActionState } from '../../components/co
 import PaginationBar from '../../components/common/PaginationBar';
 import type { CAPAListItem } from '../../types';
 import { deadlineBadge, parseCapaOpenId } from './capaPageUtils';
+import { VERDICT_VARIANT, followUpBadge } from '../../components/capa/capaFollowUp';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import PermissionAction from '../../components/PermissionAction';
 import QueryErrorAlert from '../../components/common/QueryErrorAlert';
@@ -21,6 +22,27 @@ import { useListExport } from '../../hooks/useListExport';
 const PAGE_SIZE = 20;
 
 /** 目標結案日：逾期標紅並顯示天數，7 天內到期標黃 */
+/** 狀態欄：已結案者附上效果追蹤提示（待追蹤天數或追蹤判定） */
+const StatusCell = ({ item }: { item: CAPAListItem }) => {
+    const pending = followUpBadge(item.days_to_follow_up);
+    return (
+        <div className="d-flex flex-wrap gap-1">
+            <Badge bg={CAPA_STATUS_VARIANT[item.status] ?? 'secondary'}>{item.status}</Badge>
+            {pending && (
+                <Badge bg={pending.variant} text={pending.variant === 'warning' ? 'dark' : undefined}
+                    title={`效果追蹤日：${item.follow_up_due}`}>
+                    {pending.label}
+                </Badge>
+            )}
+            {item.follow_up_verdict && (
+                <Badge bg={VERDICT_VARIANT[item.follow_up_verdict] ?? 'secondary'} title="效果追蹤判定">
+                    追蹤：{item.follow_up_verdict}
+                </Badge>
+            )}
+        </div>
+    );
+};
+
 const DeadlineCell = ({ deadline, days }: { deadline?: string | null; days?: number | null }) => {
     const badge = deadlineBadge(days);
     return (
@@ -303,9 +325,7 @@ const CAPAPage = () => {
                                             </div>
                                         </td>
                                         <td>
-                                            <Badge bg={CAPA_STATUS_VARIANT[item.status] ?? 'secondary'}>
-                                                {item.status}
-                                            </Badge>
+                                            <StatusCell item={item} />
                                         </td>
                                         <td>
                                             <PermissionAction permission="capa.view" reasonDisplay="tooltip"><Button

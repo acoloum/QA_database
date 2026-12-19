@@ -3308,6 +3308,13 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d8_close_date   = db.Column('D8_結案日期',   db.Date, nullable=True)
     d8_confirmation = db.Column('D8_結案確認',   db.Text, nullable=True)   # 畫面標示為「效果確認」
 
+    # --- 結案後效果追蹤（migration 68）---
+    follow_up_due       = db.Column('效果追蹤日',     db.Date,        nullable=True)
+    follow_up_result    = db.Column('效果追蹤結果',   db.Text,        nullable=True)
+    follow_up_verdict   = db.Column('效果追蹤判定',   db.String(10),  nullable=True)  # '有效'|'再發生'
+    follow_up_done_date = db.Column('效果追蹤完成日', db.Date,        nullable=True)
+    follow_up_by_id     = db.Column('效果追蹤人ID',   db.Integer, db.ForeignKey('使用者.識別碼'), nullable=True)
+
     # --- 時間戳 ---
     created_at = db.Column('建立時間', db.DateTime, default=utc_now)
     closed_at  = db.Column('結案日期_舊', db.DateTime, nullable=True)
@@ -3317,12 +3324,14 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
         db.Index('idx_capa_status_deadline', '狀態', 'D0_客戶要求結案日'),
         # NCMR 清單以 subqueryload 反查矯正措施（WHERE NCMR_ID IN (...)），需要索引
         db.Index('idx_capa_ncmr', 'NCMR_ID'),
+        db.Index('idx_capa_follow_up_due', '效果追蹤日'),
     )
 
     # --- 關聯 ---
     owner     = db.relationship('Inspector', foreign_keys=[owner_id],       backref='cars')
     champion  = db.relationship('Inspector', foreign_keys=[d1_champion_id], backref='capa_champion')
     leader    = db.relationship('Inspector', foreign_keys=[d1_leader_id],   backref='capa_leader')
+    follow_up_by = db.relationship('User', foreign_keys=[follow_up_by_id])
     tasks     = db.relationship('ActionTask', backref='capa',
                                 primaryjoin="and_(ActionTask.source_type=='capa', "
                                             "foreign(ActionTask.source_id)==CorrectiveAction.id)",

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import CloseCapaDialog, { type CloseCapaDialogProps } from './CloseCapaDialog';
+import { addDays, localToday } from './capaFollowUp';
 
 const renderDialog = (overrides: Partial<CloseCapaDialogProps> = {}) => {
     const props: CloseCapaDialogProps = {
@@ -31,7 +32,25 @@ describe('CloseCapaDialog', () => {
         expect(screen.queryByTestId('close-unsaved-warning')).not.toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: '確認結案' }));
-        expect(props.onConfirm).toHaveBeenCalledTimes(1);
+        expect(props.onConfirm).toHaveBeenCalledWith(addDays(localToday(), 90));
+    });
+
+    it('效果追蹤日預設 90 天後，可清空表示不追蹤', () => {
+        const props = renderDialog();
+        const input = screen.getByLabelText('效果追蹤日（選填）');
+        expect(input).toHaveValue(addDays(localToday(), 90));
+
+        fireEvent.change(input, { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: '確認結案' }));
+        expect(props.onConfirm).toHaveBeenCalledWith(null);
+    });
+
+    it('效果追蹤日不可早於明天', () => {
+        renderDialog();
+        fireEvent.change(screen.getByLabelText('效果追蹤日（選填）'), { target: { value: localToday() } });
+
+        expect(screen.getByText('效果追蹤日須晚於今天')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '確認結案' })).toBeDisabled();
     });
 
     it('有未儲存步驟時紅字提醒，按鈕改為「仍要結案」', () => {

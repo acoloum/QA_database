@@ -70,6 +70,38 @@ export const useOverdueCapas = () => {
     });
 };
 
+// ── 待效果追蹤 CAPA（Dashboard）──────────────────────────────
+export const useCapaFollowUpsDue = () => {
+    return useQuery({
+        queryKey: capaKeys.followUpsDue,
+        queryFn: async () => {
+            const res = await api.get<CAPAListItem[]>('/capas/follow-ups-due');
+            return res.data;
+        },
+        refetchInterval: 5 * 60 * 1000,
+    });
+};
+
+// ── 登錄效果追蹤 ─────────────────────────────────────────────
+export const useRecordCapaFollowUp = () => {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, verdict, result }: { id: number; verdict: string; result: string }) => {
+            const res = await api.post<CAPADetail>(`/capas/${id}/follow-up`, { verdict, result });
+            return res.data;
+        },
+        onSuccess: (_data, vars) => {
+            toast.success('已登錄效果追蹤');
+            qc.invalidateQueries({ queryKey: capaKeys.detail(vars.id) });
+            qc.invalidateQueries({ queryKey: capaKeys.root });
+            qc.invalidateQueries({ queryKey: capaKeys.followUpsDue });
+        },
+        onError: (err: Error) => {
+            toast.error(`登錄失敗：${err.message}`);
+        },
+    });
+};
+
 // ── 步驟更新 ─────────────────────────────────────────────────
 export const useUpdateCapaStep = () => {
     const qc = useQueryClient();
@@ -122,11 +154,18 @@ export const useCapaCloseGate = (capaId: number | null) => {
 };
 
 // ── D8 結案 ───────────────────────────────────────────────────
+export interface CloseCapaInput {
+    id: number;
+    D8_confirmation: string;
+    /** 結案後效果追蹤日（YYYY-MM-DD）；null 表示不追蹤 */
+    follow_up_due: string | null;
+}
+
 export const useCloseCapa = () => {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: async ({ id, D8_confirmation }: { id: number; D8_confirmation: string }) => {
-            const res = await api.post<CAPADetail>(`/capas/${id}/close`, { D8_confirmation });
+        mutationFn: async ({ id, D8_confirmation, follow_up_due }: CloseCapaInput) => {
+            const res = await api.post<CAPADetail>(`/capas/${id}/close`, { D8_confirmation, follow_up_due });
             return res.data;
         },
         onSuccess: (_data, vars) => {
@@ -134,6 +173,7 @@ export const useCloseCapa = () => {
             qc.invalidateQueries({ queryKey: capaKeys.detail(vars.id) });
             qc.invalidateQueries({ queryKey: capaKeys.root });
             qc.invalidateQueries({ queryKey: capaKeys.overdue });
+            qc.invalidateQueries({ queryKey: capaKeys.followUpsDue });
         },
         onError: (err: Error) => {
             toast.error(`結案失敗：${err.message}`);
@@ -154,6 +194,7 @@ export const useReopenCapa = () => {
             qc.invalidateQueries({ queryKey: capaKeys.detail(vars.id) });
             qc.invalidateQueries({ queryKey: capaKeys.root });
             qc.invalidateQueries({ queryKey: capaKeys.overdue });
+            qc.invalidateQueries({ queryKey: capaKeys.followUpsDue });
             // 來源 NCMR／客訴的狀態會一起退回
             qc.invalidateQueries({ queryKey: ncmrKeys.root });
             qc.invalidateQueries({ queryKey: ncmrKeys.detailRoot });
