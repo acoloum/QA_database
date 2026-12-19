@@ -57,6 +57,7 @@ describe('useCapaDraft', () => {
     expect(result.current.stepDirty(2)).toBe(true);
     expect(result.current.stepDirty(4)).toBe(true);
     expect(result.current.hasUnsavedChanges).toBe(true);
+    expect(result.current.unsavedStepLabels).toEqual(['D2 問題描述', 'D4 根本原因']);
 
     // 只儲存 D4：伺服器回傳 D4 新值，D2 仍是舊值
     rerender({ current: { ...baseCapa, D4_root_cause: '刀具磨耗' } as CAPADetail });

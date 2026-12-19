@@ -120,7 +120,7 @@ const D8Pane = ({
                         </>
                     ) : (
                         <>
-                            <i className="bi bi-lock-fill me-1" />確認結案（不可逆）
+                            <i className="bi bi-lock-fill me-1" />確認結案…
                         </>
                     )}
                 </Button></PermissionAction>

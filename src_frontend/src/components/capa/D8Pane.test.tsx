@@ -34,7 +34,7 @@ describe('D8Pane', () => {
     expect(screen.getByText('D6 尚未勾選「驗證通過」，無法結案。')).toBeInTheDocument();
     expect(screen.getByText('以下步驟尚未完成，無法結案：D4、D5')).toBeInTheDocument();
     expect(screen.getByText('尚有 1 個 D7 任務未完成或豁免，無法結案。')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '確認結案（不可逆）' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '確認結案…' })).toBeDisabled();
 
     rerender(
       <D8Pane
@@ -54,7 +54,7 @@ describe('D8Pane', () => {
     );
 
     expect(screen.getByText('所有結案條件已滿足，可以結案。')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '確認結案（不可逆）' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認結案…' }));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -115,7 +115,7 @@ describe('D8Pane', () => {
         closeGateLoading={false} isClosed={false} onClose={noop} closing={false}
       />,
     );
-    expect(screen.getByRole('button', { name: '確認結案（不可逆）' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '確認結案…' })).toBeDisabled();
     expect(screen.getByTestId('d8-effectiveness-hint')).toHaveTextContent('範本內容尚未填寫');
   });
 });

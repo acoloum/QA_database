@@ -7,7 +7,7 @@ from sqlalchemy.orm import joinedload
 from ..extensions import db
 from ..errors import APIError, NotFoundError
 from ..models import AuditLog, CorrectiveAction, NCMR, CustomerComplaint, Inspector, ActionTask
-from ..utils import generate_number, ilike_contains, validate_status_transition
+from ..utils import generate_number, ilike_contains
 from .task_service import TaskService
 from .audit_service import AuditService
 from .capa_audit import changed_fields, step_snapshot
@@ -404,11 +404,10 @@ class CAPAService:
             raise ValueError('已結案的 CAPA 不可修改')
         before = step_snapshot(ca)
 
-        # 狀態轉移驗證
-        new_status = data.get('status') or data.get('狀態')
-        if new_status and new_status != ca.status:
-            validate_status_transition('CAPA', ca.status, new_status)
-            ca.status = new_status
+        # 狀態只能經由結案（close）與重新開啟（reopen）變更；
+        # 步驟儲存若可改狀態，會跳過結案 gate、不寫結案日與稽核、也不連動來源單
+        if 'status' in data or '狀態' in data:
+            raise ValueError('步驟儲存不可變更狀態，請使用結案或重新開啟')
 
         # 記錄使用者實際儲存過的步驟（前端各分頁儲存時會帶 step）
         step = data.get('step')

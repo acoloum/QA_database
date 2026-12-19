@@ -25,6 +25,7 @@ import D8Pane from './D8Pane';
 import SourceInfoBanner from './SourceInfoBanner';
 import SimplifiedBasicsBar from './SimplifiedBasicsBar';
 import ReopenCapaDialog from './ReopenCapaDialog';
+import CloseCapaDialog from './CloseCapaDialog';
 import ReopenHistory from './ReopenHistory';
 import CapaHistoryDialog from './CapaHistoryDialog';
 import ReportExportButtons from './ReportExportButtons';
@@ -52,6 +53,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
     const reopenMut   = useReopenCapa();
     const [showReopen, setShowReopen] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
+    const [showCloseConfirm, setShowCloseConfirm] = useState(false);
 
     // 唯讀模式（已結案）
     const isClosed = capa?.status === '已結案';
@@ -62,10 +64,10 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         capaId,
         isClosed,
         onUpdateStep: (id, data) => updateStep.mutate({ id, data }),
-        onCloseCapa: data => closeMut.mutate(data),
+        onCloseCapa: data => closeMut.mutate(data, { onSuccess: () => setShowCloseConfirm(false) }),
     });
     const {
-        activeTab, setActiveTab, steps, stepDone, stepDirty, basicsDirty, hasUnsavedChanges, handleSeverityChange,
+        activeTab, setActiveTab, steps, stepDone, stepDirty, basicsDirty, hasUnsavedChanges, unsavedStepLabels, handleSeverityChange,
         d0Symptom, setD0Symptom, d0Emergency, setD0Emergency, d0Criteria, setD0Criteria, d0Severity, d0Rigor, setD0Rigor, d0Deadline, setD0Deadline,
         d1Champion, setD1Champion, d1Leader, setD1Leader, d1Members, setD1Members,
         d2What, setD2What, d2Where, setD2Where, d2When, setD2When, d2Who, setD2Who, d2Why, setD2Why, d2How, setD2How, d2HowMany, setD2HowMany,
@@ -316,7 +318,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         closeGateLoading={closeGate.isLoading}
                                         isClosed={isClosed}
                                         closeDate={capa.D8_close_date}
-                                        onClose={handleClose8D}
+                                        onClose={() => setShowCloseConfirm(true)}
                                         closing={closeMut.isPending}
                                     />
                                 </Tab.Pane>
@@ -366,6 +368,20 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                     capaId={capa.id}
                     capaNo={capa.no}
                     onHide={() => setShowHistory(false)}
+                />
+            )}
+            {capa && (
+                <CloseCapaDialog
+                    show={showCloseConfirm}
+                    capaNo={capa.no}
+                    leaderName={capa.D1_leader_name}
+                    sourceType={capa.source_type}
+                    linkedComplaintCount={capa.linked_complaints?.length ?? 0}
+                    confirmation={d8Confirm}
+                    unsavedSteps={unsavedStepLabels}
+                    submitting={closeMut.isPending}
+                    onCancel={() => setShowCloseConfirm(false)}
+                    onConfirm={handleClose8D}
                 />
             )}
             {capa && (

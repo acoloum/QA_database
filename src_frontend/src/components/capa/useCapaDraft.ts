@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { RIGOR_STEPS } from '../../hooks/useCapa';
+import { D_STEP_LABELS, RIGOR_STEPS } from '../../hooks/useCapa';
 import type { CAPADetail, CAPAIcaStatus, CAPASeverity, D7Action } from '../../types';
 import { createCapaDraft, type CapaDraftState } from './capaDraft';
 import { toContainmentPayload, type ContainmentDraftRow } from './capaContainment';
@@ -247,6 +247,11 @@ export const useCapaDraft = ({
     const hasUnsavedChanges = (
         ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'basics'] as DraftSection[]
     ).some(sectionDirty);
+    // 結案前提醒用：D8 效果確認會隨結案送出，不算未儲存
+    const unsavedStepLabels = [
+        ...(sectionDirty('basics') ? ['基本資訊'] : []),
+        ...steps.filter(n => n !== 8 && stepDirty(n)).map(n => D_STEP_LABELS[n]),
+    ];
 
     return {
         ...draft,
@@ -255,6 +260,7 @@ export const useCapaDraft = ({
         stepDirty,
         basicsDirty: sectionDirty('basics'),
         hasUnsavedChanges,
+        unsavedStepLabels,
         handleSeverityChange,
         toggleD7,
         updateD7Field,
