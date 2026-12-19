@@ -85,6 +85,10 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         saveBasics, saveD0, saveD1, saveD2, saveD3, saveD4, saveD5, saveD6, saveD7,
     } = draft;
 
+    // 只讓正在儲存的分頁顯示轉圈；其他分頁照常可編輯、可儲存
+    const savingStep = updateStep.isPending ? updateStep.variables?.data.step : undefined;
+    const savingFor = (section: string) => savingStep === section;
+
     if (!show) return null;
 
     // 各分頁分開儲存，關閉前提醒尚未儲存的變更，避免悄悄遺失
@@ -167,7 +171,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                 inspectors={inspectors}
                                 readonly={isReadOnly}
                                 onSave={saveBasics}
-                                saving={updateStep.isPending}
+                                saving={savingFor('basics')}
                                 dirty={basicsDirty}
                             />
                         )}
@@ -205,7 +209,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         readonly={isReadOnly}
                                         capaId={capa.id}
                                         onSave={saveD0}
-                                        saving={updateStep.isPending}
+                                        saving={savingFor('D0')}
                                     />
                                 </Tab.Pane>
 
@@ -218,7 +222,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         inspectors={inspectors}
                                         readonly={isReadOnly}
                                         onSave={saveD1}
-                                        saving={updateStep.isPending}
+                                        saving={savingFor('D1')}
                                     />
                                 </Tab.Pane>
 
@@ -238,7 +242,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         readonly={isReadOnly}
                                         capaId={capa.id}
                                         onSave={saveD2}
-                                        saving={updateStep.isPending}
+                                        saving={savingFor('D2')}
                                     />
                                 </Tab.Pane>
 
@@ -254,7 +258,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         readonly={isReadOnly}
                                         capaId={capa.id}
                                         onSave={saveD3}
-                                        saving={updateStep.isPending}
+                                        saving={savingFor('D3')}
                                     />
                                 </Tab.Pane>
 
@@ -269,7 +273,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         simplified={isSimplified}
                                         readonly={isReadOnly}
                                         onSave={saveD4}
-                                        saving={updateStep.isPending}
+                                        saving={savingFor('D4')}
                                     />
                                 </Tab.Pane>
 
@@ -283,7 +287,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         verifyPlan={d5VerifyPlan} setVerifyPlan={setD5VerifyPlan}
                                         readonly={isReadOnly}
                                         onSave={saveD5}
-                                        saving={updateStep.isPending}
+                                        saving={savingFor('D5')}
                                     />
                                 </Tab.Pane>
 
@@ -302,7 +306,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         readonly={isReadOnly}
                                         capaId={capa.id}
                                         onSave={saveD6}
-                                        saving={updateStep.isPending}
+                                        saving={savingFor('D6')}
                                     />
                                 </Tab.Pane>
 
@@ -317,7 +321,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         onUpdateField={updateD7Field}
                                         notRequired={d7NotRequired} setNotRequired={setD7NotRequired}
                                         onSave={saveD7}
-                                        saving={updateStep.isPending}
+                                        saving={savingFor('D7')}
                                     />
                                 </Tab.Pane>
 
@@ -379,7 +383,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                             </Button>
                         </PermissionAction>
                     )}
-                    {capa && !isLoading && <ReportExportButtons capaId={capa.id} />}
+                    {capa && !isLoading && <ReportExportButtons capaId={capa.id} capaNo={capa.no} />}
                     <Button variant="secondary" onClick={handleHide}>關閉</Button>
                 </div>
             </Modal.Footer>

@@ -17,8 +17,10 @@ vi.mock('../../hooks/useCapa', () => ({
     listState.lastParams = params;
     return { data: { data: listState.items, total: listState.items.length }, isLoading: false };
   },
-  useDeleteCapa: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteCapa: () => ({ mutate: deleteState.mutate, isPending: false }),
 }));
+
+const deleteState = vi.hoisted(() => ({ mutate: vi.fn() }));
 
 const authState = vi.hoisted(() => ({ inspectorId: null as number | null }));
 vi.mock('../../context/useAuth', () => ({
@@ -117,6 +119,22 @@ describe('CAPAPage', () => {
     expect(openDelete).toBeEnabled();
     expect(closedDelete).toBeDisabled();
     expect(closedDelete.parentElement).toHaveAttribute('title', expect.stringContaining('重新開啟'));
+    listState.items = [];
+  });
+
+  it('刪除須填原因，送出單號與原因', () => {
+    listState.items = [listItem(5, '進行中')];
+    renderPage('/capa');
+
+    fireEvent.click(screen.getByRole('button', { name: '刪除' }));
+    expect(screen.getByText('刪除 CAPA CAPA-5')).toBeInTheDocument();
+    expect(screen.getByText(/來源 NCMR 會退回「待處理」/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '確認刪除' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText(/刪除原因/), { target: { value: ' 重複開立 ' } });
+    fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
+
+    expect(deleteState.mutate).toHaveBeenCalledWith({ id: 5, reason: '重複開立' }, expect.anything());
     listState.items = [];
   });
 

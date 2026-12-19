@@ -157,7 +157,7 @@ def test_deleting_capa_unlinks_every_linked_complaint(client, db_session, admin,
     first, second, capa = shared_capa
     client.post(f'/api/complaints/{second.id}/link-capa', json={'capa_id': capa.id}, headers=_headers(admin))
 
-    response = client.delete(f'/api/capas/{capa.id}', headers=_headers(admin))
+    response = client.delete(f'/api/capas/{capa.id}', json={'reason': '重複開立'}, headers=_headers(admin))
 
     assert response.status_code == 200
     db_session.expire_all()

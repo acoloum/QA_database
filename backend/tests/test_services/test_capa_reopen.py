@@ -57,7 +57,7 @@ def closed_ncmr_capa(client, db_session, admin):
 def test_delete_closed_capa_is_rejected_and_keeps_source(client, db_session, admin, closed_ncmr_capa):
     ncmr, capa = closed_ncmr_capa
 
-    response = client.delete(f'/api/capas/{capa.id}', headers=_headers(admin))
+    response = client.delete(f'/api/capas/{capa.id}', json={'reason': '重複開立'}, headers=_headers(admin))
 
     assert response.status_code == 409
     body = response.get_json()

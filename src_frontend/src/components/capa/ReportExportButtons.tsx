@@ -12,14 +12,14 @@ const FORMATS: Array<{ format: ReportFormat; label: string; variant: string; ico
 ];
 
 /** 8D 報告匯出按鈕：下載中兩顆按鈕都停用，避免連點重複下載。 */
-const ReportExportButtons = ({ capaId }: { capaId: number }) => {
+const ReportExportButtons = ({ capaId, capaNo }: { capaId: number; capaNo?: string | null }) => {
     const [exporting, setExporting] = useState<ReportFormat | null>(null);
 
     const handleExport = async (format: ReportFormat, label: string) => {
         if (exporting) return;
         setExporting(format);
         try {
-            await download8DReport(capaId, format);
+            await download8DReport(capaId, format, capaNo);
         } catch {
             toast.error(`${label} 匯出失敗`);
         } finally {

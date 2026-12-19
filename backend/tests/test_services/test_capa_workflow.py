@@ -56,7 +56,7 @@ def test_delete_ncmr_capa_clears_ncmr_link_and_status(app, db_session):
         ncmr.related_capa_source = 'capa'
         db_session.commit()
 
-        CAPAService.delete(capa.id, actor_id=None)
+        CAPAService.delete(capa.id, '重複開立', actor_id=None)
 
         refreshed = db_session.get(NCMR, ncmr.id)
         assert refreshed.related_capa_id is None
@@ -144,7 +144,7 @@ def test_capa_http_mutation_has_exact_audit_or_atomic_rollback(
             headers=headers,
         )
     else:
-        response = client.delete(f'/api/capas/{capa.id}', headers=headers)
+        response = client.delete(f'/api/capas/{capa.id}', json={'reason': '重複開立'}, headers=headers)
 
     if not audit_fails:
         assert response.status_code == 200
@@ -274,7 +274,8 @@ def test_capa_delete_audit_contains_complaint_unlink_without_secret(
     token = generate_token(user.id, user.username, user.role, user.token_version)
 
     response = client.delete(
-        f'/api/capas/{capa.id}', headers={'Authorization': f'Bearer {token}'}
+        f'/api/capas/{capa.id}', json={'reason': '重複開立'},
+        headers={'Authorization': f'Bearer {token}'},
     )
 
     assert response.status_code == 200

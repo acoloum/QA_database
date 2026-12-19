@@ -222,16 +222,25 @@ export const useReopenCapa = () => {
     });
 };
 
-// ── 刪除 CAPA ─────────────────────────────────────────────────
+// ── 刪除 CAPA（原因必填，寫入稽核）────────────────────────────
 export const useDeleteCapa = () => {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: async (id: number) => {
-            await api.delete(`/capas/${id}`);
+        mutationFn: async ({ id, reason }: { id: number; reason: string }) => {
+            await api.delete(`/capas/${id}`, { data: { reason } });
         },
         onSuccess: () => {
             toast.success('CAPA 已刪除');
             qc.invalidateQueries({ queryKey: capaKeys.root });
+            qc.invalidateQueries({ queryKey: capaKeys.overdue });
+            // 來源 NCMR／客訴會退回「待處理」
+            qc.invalidateQueries({ queryKey: ncmrKeys.root });
+            qc.invalidateQueries({ queryKey: ncmrKeys.detailRoot });
+            qc.invalidateQueries({ queryKey: complaintKeys.root });
+            qc.invalidateQueries({ queryKey: complaintKeys.detailRoot });
+        },
+        onError: (err: Error) => {
+            toast.error(`刪除失敗：${err.message}`);
         },
     });
 };
@@ -291,7 +300,13 @@ export const D_STEP_LABELS: Record<number, string> = {
 };
 
 // ── 8D 報表下載 ────────────────────────────────────────────────
-export const download8DReport = async (capaId: number, format: 'pdf' | 'excel') => {
+/** 下載檔名用單號（與後端一致），沒有單號才退回內部編號；移除 Windows 檔名不允許的字元 */
+export const reportFileName = (capaId: number, capaNo: string | null | undefined, ext: string) =>
+    `8D_${(capaNo || String(capaId)).replace(/[\\/:*?"<>|]/g, '_')}.${ext}`;
+
+export const download8DReport = async (
+    capaId: number, format: 'pdf' | 'excel', capaNo?: string | null,
+) => {
     const ext  = format === 'pdf' ? 'pdf' : 'xlsx';
     const mime = format === 'pdf'
         ? 'application/pdf'
@@ -301,5 +316,5 @@ export const download8DReport = async (capaId: number, format: 'pdf' | 'excel') 
         responseType: 'blob',
     });
 
-    downloadResponseBlob(res.data as BlobPart, `8D_${capaId}.${ext}`, mime);
+    downloadResponseBlob(res.data as BlobPart, reportFileName(capaId, capaNo, ext), mime);
 };

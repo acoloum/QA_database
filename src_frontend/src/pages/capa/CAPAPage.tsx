@@ -8,7 +8,7 @@ import {
     CAPA_STATUS_VARIANT,
 } from '../../hooks/useCapa';
 import CAPAModal from '../../components/capa/CAPAModal';
-import ConfirmActionModal, { type ConfirmActionState } from '../../components/common/ConfirmActionModal';
+import DeleteCapaDialog from '../../components/capa/DeleteCapaDialog';
 import PaginationBar from '../../components/common/PaginationBar';
 import type { CAPAListItem } from '../../types';
 import {
@@ -89,7 +89,9 @@ const CAPAPage = () => {
     const [editId,    setEditId]    = useState<number | null>(
         initialOpenId
     );
-    const [confirmAction, setConfirmAction] = useState<ConfirmActionState | null>(null);
+    // 關閉時保留目標單據，淡出動畫期間標題不會變空白
+    const [deleteTarget, setDeleteTarget] = useState<CAPAListItem | null>(null);
+    const [showDelete, setShowDelete] = useState(false);
 
     // URL 參數觸發開啟（來自 NCMR / 客訴頁開立後跳轉）
     useEffect(() => {
@@ -133,15 +135,7 @@ const CAPAPage = () => {
     const totalPages          = Math.ceil((data?.total ?? 0) / PAGE_SIZE);
 
     const handleEdit   = (item: CAPAListItem) => { setEditId(item.id); setShowModal(true); };
-    const handleDelete = (item: CAPAListItem) => {
-        setConfirmAction({
-            title: '刪除 CAPA',
-            message: `確定刪除 CAPA「${item.no}」嗎？`,
-            confirmLabel: '刪除',
-            confirmVariant: 'danger',
-            onConfirm: () => deleteMutation.mutateAsync(item.id),
-        });
-    };
+    const handleDelete = (item: CAPAListItem) => { setDeleteTarget(item); setShowDelete(true); };
     const handleReset = () => setSearchParams(prev => clearCapaFilters(prev), { replace: true });
 
     return (
@@ -271,7 +265,7 @@ const CAPAPage = () => {
                                 <tr>
                                     <th>8D 單號</th>
                                     <th>來源</th>
-                                    <th>廠商</th>
+                                    <th>廠商／客戶</th>
                                     <th>不良描述</th>
                                     <th>嚴格度</th>
                                     <th>嚴重度</th>
@@ -387,7 +381,17 @@ const CAPAPage = () => {
                 capaId={editId}
                 onHide={() => { setShowModal(false); setEditId(null); }}
             />
-            <ConfirmActionModal action={confirmAction} onHide={() => setConfirmAction(null)} />
+            <DeleteCapaDialog
+                show={showDelete}
+                capaNo={deleteTarget?.no ?? ''}
+                sourceType={deleteTarget?.source_type ?? ''}
+                submitting={deleteMutation.isPending}
+                onCancel={() => setShowDelete(false)}
+                onConfirm={reason => deleteTarget && deleteMutation.mutate(
+                    { id: deleteTarget.id, reason },
+                    { onSuccess: () => setShowDelete(false) },
+                )}
+            />
         </Container>
     );
 };

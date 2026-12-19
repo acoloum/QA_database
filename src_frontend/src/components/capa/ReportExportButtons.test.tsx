@@ -20,11 +20,11 @@ describe('ReportExportButtons', () => {
     it('下載中兩顆按鈕都停用並顯示匯出中，完成後恢復', async () => {
         let finish: () => void = () => undefined;
         mocks.download.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
-        render(<ReportExportButtons capaId={5} />);
+        render(<ReportExportButtons capaId={5} capaNo="CAPA-005" />);
 
         fireEvent.click(screen.getByRole('button', { name: '匯出 PDF' }));
 
-        expect(mocks.download).toHaveBeenCalledWith(5, 'pdf');
+        expect(mocks.download).toHaveBeenCalledWith(5, 'pdf', 'CAPA-005');
         expect(screen.getByRole('button', { name: /PDF 匯出中/ })).toBeDisabled();
         expect(screen.getByRole('button', { name: '匯出 Excel' })).toBeDisabled();
 

@@ -43,6 +43,15 @@ ICA_STATUSES = ('已解除', '持續保留')
 MAX_CONTAINMENT_ROWS = 20
 # 重新開啟原因上限
 REOPEN_REASON_MAX = 500
+# 刪除原因上限
+DELETE_REASON_MAX = 500
+# 橫展任務狀態的中文名稱（錯誤訊息用）
+TASK_STATUS_LABELS = {
+    'pending': '未開始',
+    'in_progress': '進行中',
+    'completed': '已完成',
+    'waived': '已豁免',
+}
 
 # 結案後效果追蹤：預設結案後 90 天（選填），到期前 FOLLOW_UP_REMIND_DAYS 天起列入提醒
 FOLLOW_UP_DEFAULT_DAYS = 90
@@ -582,7 +591,7 @@ class CAPAService:
                     )
                 elif task.status in ('completed', 'waived'):
                     raise ValueError(
-                        f'任務「{task.title}」已{task.status}，不可取消勾選'
+                        f'任務「{task.title}」{TASK_STATUS_LABELS[task.status]}，不可取消勾選'
                     )
 
         # 更新 JSON 快照
@@ -900,7 +909,14 @@ class CAPAService:
 
     # ── 刪除 ─────────────────────────────────────────────────
     @staticmethod
-    def delete(capa_id: int, *, actor_id: Optional[int]) -> bool:
+    def delete(capa_id: int, reason: str, *, actor_id: Optional[int]) -> bool:
+        """軟刪除進行中的 CAPA，原因必填並寫入稽核紀錄。
+        來源 NCMR／客訴退回「待處理」；有進行中的橫展任務時擋下，避免任務失去所屬單據。"""
+        reason = (reason or '').strip()
+        if not reason:
+            raise ValueError('請填寫刪除原因')
+        if len(reason) > DELETE_REASON_MAX:
+            raise ValueError(f'刪除原因不可超過 {DELETE_REASON_MAX} 字')
         try:
             ca = db.session.execute(
                 db.select(CorrectiveAction)
@@ -914,6 +930,17 @@ class CAPAService:
             if ca.status == '已結案':
                 raise APIError(
                     '已結案的 CAPA 不可刪除；如需修改請先重新開啟',
+                    code='INVALID_STATE',
+                    status_code=409,
+                )
+            # 進行中的橫展任務若隨單刪除會變成孤兒，須先完成或豁免
+            busy = ActionTask.query.filter_by(
+                source_type='capa', source_id=capa_id, status='in_progress',
+            ).order_by(ActionTask.id).all()
+            if busy:
+                names = '、'.join(f'「{t.title}」' for t in busy)
+                raise APIError(
+                    f'橫展任務{names}正在進行中，請先完成或豁免後再刪除',
                     code='INVALID_STATE',
                     status_code=409,
                 )
@@ -964,6 +991,7 @@ class CAPAService:
                     'capa': CAPAService._audit_snapshot(ca),
                     'source': CAPAService._source_audit_snapshot(ncmr or complaint),
                     'linked_complaints': [CAPAService._source_audit_snapshot(c) for c in linked],
+                    'reason': reason,
                 },
             )
             db.session.commit()

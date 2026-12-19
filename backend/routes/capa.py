@@ -267,14 +267,24 @@ def reopen_capa(current_user, capa_id: int):
 @auth_required
 @require_permission('capa.close')
 def delete_capa(current_user, capa_id: int):
-    """DELETE /api/capas/<id> — 刪除 CAPA（已結案不可刪；同步刪除 pending 橫展任務）"""
+    """DELETE /api/capas/<id> — 刪除 CAPA（已結案或有進行中橫展任務不可刪；同步刪除未開始的橫展任務）
+
+    Body:
+    {
+      "reason": "刪除原因（必填，500 字內）"
+    }
+    """
+    data = request.get_json(silent=True)
+    reason = data.get('reason') if isinstance(data, dict) else None
     try:
-        CAPAService.delete(capa_id, actor_id=current_user.id)
+        CAPAService.delete(
+            capa_id, reason if isinstance(reason, str) else '', actor_id=current_user.id,
+        )
         return jsonify({'message': '刪除成功'}), 200
     except APIError as e:
         return jsonify(e.to_dict()), e.status_code
     except ValueError as e:
-        return api_error(str(e), 404, code="NOT_FOUND")
+        return api_error(str(e), 400, code="VALIDATION_ERROR")
 
 
 # ── 報表下載 ────────────────────────────────────────────────────
