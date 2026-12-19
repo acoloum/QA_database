@@ -151,7 +151,7 @@ def close_capa(current_user, capa_id: int):
     Body:
     {
       "D8_confirmation": "結案確認聲明（必填）",
-      "D8_recognition": "團隊表揚內容（選填）"
+      "D8_recognition": "團隊表揚內容（選填；畫面已不提供，僅為相容保留）"
     }
     """
     data = request.get_json() or {}

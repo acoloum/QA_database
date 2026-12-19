@@ -52,7 +52,6 @@ const emptyDraft: CapaDraftState = {
     d7Actions: [],
     d7NotRequired: false,
     d8Confirm: '',
-    d8Recog: '',
 };
 
 /** 各分頁（與簡化流程基本資訊列）儲存時送出的內容；也用來判斷是否有未儲存的變更 */
@@ -118,7 +117,7 @@ export const sectionPayload = (section: DraftSection, d: CapaDraftState): Record
         };
         case 'D7': return { D7_actions: d.d7Actions, D7_not_required: d.d7NotRequired };
         // D8 於結案時一併送出；列入比較是為了關閉視窗前提醒
-        case 'D8': return { D8_confirmation: d.d8Confirm, D8_recognition: d.d8Recog };
+        case 'D8': return { D8_confirmation: d.d8Confirm };
     }
 };
 
@@ -156,7 +155,7 @@ export interface UseCapaDraftParams {
     capaId: number | null;
     isClosed: boolean;
     onUpdateStep: (id: number, data: Record<string, unknown>) => void;
-    onCloseCapa: (data: { id: number; D8_confirmation: string; D8_recognition: string }) => void;
+    onCloseCapa: (data: { id: number; D8_confirmation: string }) => void;
 }
 
 export const useCapaDraft = ({
@@ -224,7 +223,7 @@ export const useCapaDraft = ({
 
     const handleClose8D = () => {
         if (!capaId || !draft.d8Confirm.trim()) return;
-        onCloseCapa({ id: capaId, D8_confirmation: draft.d8Confirm, D8_recognition: draft.d8Recog });
+        onCloseCapa({ id: capaId, D8_confirmation: draft.d8Confirm });
     };
 
     const stepDone = (n: number) =>
@@ -297,6 +296,5 @@ export const useCapaDraft = ({
         setD6IcaKeepReason: (value: string) => setField('d6IcaKeepReason', value),
         setD7NotRequired: (value: boolean) => setField('d7NotRequired', value),
         setD8Confirm: (value: string) => setField('d8Confirm', value),
-        setD8Recog: (value: string) => setField('d8Recog', value),
     };
 };

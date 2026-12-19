@@ -44,7 +44,6 @@ export interface CapaDraftState {
     d7Actions: D7Action[];
     d7NotRequired: boolean;
     d8Confirm: string;
-    d8Recog: string;
 }
 
 export const mergeD7Actions = (serverActions: D7Action[] = []) =>
@@ -109,6 +108,5 @@ export const createCapaDraft = (capa: CAPADetail): CapaDraftState => {
         d7Actions: mergeD7Actions(capa.D7_actions ?? []),
         d7NotRequired: capa.D7_not_required ?? false,
         d8Confirm: capa.D8_confirmation ?? '',
-        d8Recog: capa.D8_recognition ?? '',
     };
 };

@@ -83,7 +83,6 @@ export interface CAPADetail {
     tasks?: ActionTask[];
     D8_close_date?: string | null;
     D8_confirmation?: string | null;
-    D8_recognition?: string | null;
     created_at?: string;
     closed_at?: string | null;
 }

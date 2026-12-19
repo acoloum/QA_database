@@ -75,7 +75,7 @@ def test_full_8d_report_keeps_all_sections_and_rows():
     sections = {s.title: dict(s.rows) for s in build_d_sections(capa)}
     assert sections['D3 暫時對策']['暫時對策內容'] == '全檢隔離'
     assert 'When（何時）' in sections['D2 問題描述 5W2H']
-    assert sections['D8 結案確認']['團隊表揚與心得'] == '表揚'
+    assert '團隊表揚與心得' not in sections['D8 結案確認']   # 表揚欄已移除
     assert '負責人' not in dict(build_meta_rows(capa))
 
 

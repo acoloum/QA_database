@@ -67,7 +67,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         d6ImplDate, setD6ImplDate, d6Result, setD6Result, d6Verified, setD6Verified,
         d6IcaStatus, setD6IcaStatus, d6IcaRemovedDate, setD6IcaRemovedDate, d6IcaKeepReason, setD6IcaKeepReason,
         d7Actions, toggleD7, updateD7Field, d7NotRequired, setD7NotRequired,
-        d8Confirm, setD8Confirm, d8Recog, setD8Recog, handleClose8D,
+        d8Confirm, setD8Confirm, handleClose8D,
         saveBasics, saveD0, saveD1, saveD2, saveD3, saveD4, saveD5, saveD6, saveD7,
     } = draft;
 
@@ -301,8 +301,6 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                 <Tab.Pane eventKey="d8">
                                     <D8Pane
                                         confirmation={d8Confirm} setConfirmation={setD8Confirm}
-                                        recognition={d8Recog} setRecognition={setD8Recog}
-                                        simplified={isSimplified}
                                         closeGateData={closeGate.data}
                                         closeGateLoading={closeGate.isLoading}
                                         isClosed={isClosed}

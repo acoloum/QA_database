@@ -17,8 +17,6 @@ describe('D8Pane', () => {
       <D8Pane
         confirmation=""
         setConfirmation={noop}
-        recognition=""
-        setRecognition={noop}
         closeGateData={{
           can_close: false,
           d6_passed: false,
@@ -41,8 +39,6 @@ describe('D8Pane', () => {
       <D8Pane
         confirmation="所有改善措施均已確認有效"
         setConfirmation={noop}
-        recognition="感謝團隊完成改善"
-        setRecognition={noop}
         closeGateData={{
           can_close: true,
           d6_passed: true,
@@ -66,8 +62,6 @@ describe('D8Pane', () => {
       <D8Pane
         confirmation=""
         setConfirmation={noop}
-        recognition=""
-        setRecognition={noop}
         closeGateData={null}
         closeGateLoading={false}
         isClosed
@@ -80,15 +74,14 @@ describe('D8Pane', () => {
     expect(screen.getByText('此 CAPA 已於 2026-06-20 結案。')).toBeInTheDocument();
   });
 
-  it('簡化流程不顯示團隊表揚欄位', () => {
-    const props = {
-      confirmation: '', setConfirmation: noop, recognition: '', setRecognition: noop,
-      closeGateData: null, closeGateLoading: false, isClosed: false, onClose: noop, closing: false,
-    };
-    const { rerender } = render(<D8Pane {...props} />);
-    expect(screen.getByLabelText('團隊表揚與心得')).toBeInTheDocument();
-
-    rerender(<D8Pane {...props} simplified />);
+  it('只有結案確認聲明，不再有團隊表揚欄位', () => {
+    render(
+      <D8Pane
+        confirmation="" setConfirmation={noop} closeGateData={null} closeGateLoading={false}
+        isClosed={false} onClose={noop} closing={false}
+      />,
+    );
+    expect(screen.getByLabelText(/結案確認聲明/)).toBeInTheDocument();
     expect(screen.queryByLabelText('團隊表揚與心得')).not.toBeInTheDocument();
   });
 });

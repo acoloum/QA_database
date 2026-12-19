@@ -108,19 +108,8 @@ export const useCapaCloseGate = (capaId: number | null) => {
 export const useCloseCapa = () => {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: async ({
-            id,
-            D8_confirmation,
-            D8_recognition,
-        }: {
-            id: number;
-            D8_confirmation: string;
-            D8_recognition?: string;
-        }) => {
-            const res = await api.post<CAPADetail>(`/capas/${id}/close`, {
-                D8_confirmation,
-                D8_recognition,
-            });
+        mutationFn: async ({ id, D8_confirmation }: { id: number; D8_confirmation: string }) => {
+            const res = await api.post<CAPADetail>(`/capas/${id}/close`, { D8_confirmation });
             return res.data;
         },
         onSuccess: (_data, vars) => {

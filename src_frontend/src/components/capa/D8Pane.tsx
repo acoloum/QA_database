@@ -11,10 +11,6 @@ export interface CloseGateData {
 export interface D8PaneProps {
     confirmation: string;
     setConfirmation: (v: string) => void;
-    recognition: string;
-    setRecognition: (v: string) => void;
-    /** 簡化流程不顯示團隊表揚 */
-    simplified?: boolean;
     closeGateData?: CloseGateData | null;
     closeGateLoading: boolean;
     isClosed: boolean;
@@ -26,9 +22,6 @@ export interface D8PaneProps {
 const D8Pane = ({
     confirmation,
     setConfirmation,
-    recognition,
-    setRecognition,
-    simplified,
     closeGateData,
     closeGateLoading,
     isClosed,
@@ -94,19 +87,6 @@ const D8Pane = ({
                     placeholder="請確認所有改善措施均已實施且有效..."
                 />
             </Form.Group>
-
-            {!simplified && (
-                <Form.Group controlId="capa-d8-recognition" className="mb-3">
-                    <Form.Label className="fw-semibold">團隊表揚與心得</Form.Label>
-                    <Form.Control
-                        as="textarea"
-                        rows={3}
-                        value={recognition}
-                        onChange={e => setRecognition(e.target.value)}
-                        placeholder="選填：紀錄團隊貢獻與心得..."
-                    />
-                </Form.Group>
-            )}
 
             <div className="d-flex justify-content-end">
                 <PermissionAction permission="capa.close"><Button
