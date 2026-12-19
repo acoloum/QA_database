@@ -9,6 +9,7 @@ export interface CapaDraftState {
     d0Severity: CAPASeverity | '';
     d0Rigor: string;
     d0Deadline: string;
+    d0Emergency: string;
     d1Champion: number | '';
     d1Leader: number | '';
     d1Members: number[];
@@ -27,7 +28,9 @@ export interface CapaDraftState {
     d4FiveWhy: { why: string; answer: string }[];
     d4Fishbone: Record<string, string[]>;
     d4RootCause: string;
+    d4EscapeCause: string;
     d5Action: string;
+    d5EscapeAction: string;
     d5PlannedDate: string;
     d5VerifyPlan: string;
     d6ImplDate: string;
@@ -64,6 +67,7 @@ export const createCapaDraft = (capa: CAPADetail): CapaDraftState => {
         d0Severity: (capa.D0_severity ?? '') as CAPASeverity | '',
         d0Rigor: capa.rigor ?? '完整8D',
         d0Deadline: capa.D0_deadline ?? '',
+        d0Emergency: capa.D0_emergency_action ?? '',
         d1Champion: capa.D1_champion_id ?? '',
         d1Leader: capa.D1_leader_id ?? '',
         d1Members: capa.D1_members ?? [],
@@ -84,7 +88,9 @@ export const createCapaDraft = (capa: CAPADetail): CapaDraftState => {
         d4FiveWhy: (capa.D4_five_why ?? []) as { why: string; answer: string }[],
         d4Fishbone: (capa.D4_fishbone ?? {}) as Record<string, string[]>,
         d4RootCause: capa.D4_root_cause ?? '',
+        d4EscapeCause: capa.D4_escape_cause ?? '',
         d5Action: capa.D5_action ?? '',
+        d5EscapeAction: capa.D5_escape_action ?? '',
         d5PlannedDate: capa.D5_planned_date ?? '',
         d5VerifyPlan: capa.D5_verify_plan ?? '',
         d6ImplDate: capa.D6_implement_date ?? '',

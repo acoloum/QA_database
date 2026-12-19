@@ -71,6 +71,7 @@ def _d0(capa, _simple) -> ReportSection:
     criteria = capa.get('D0_criteria') or []
     return ReportSection('D0 緊急應對', 'Emergency Response', [
         ('症狀描述', _v(capa, 'D0_symptom')),
+        ('緊急應對措施', _v(capa, 'D0_emergency_action')),
         ('判斷準則', '、'.join(criteria)),
         ('客戶要求結案日', _v(capa, 'D0_deadline')),
     ])
@@ -126,14 +127,23 @@ def _d4(capa, simple) -> ReportSection:
     if simple:
         rows = [('根本原因', _v(capa, 'D4_root_cause'))] + analysis
     else:
-        rows = [('分析工具', _v(capa, 'D4_tool'))] + analysis
-        rows.append(('根本原因（彙整）', _v(capa, 'D4_root_cause')))
+        # 完整 8D 分列發生原因（為何做出不良）與流出原因（為何未被攔截）
+        rows = [('分析工具', _v(capa, 'D4_tool'))] + analysis + [
+            ('發生原因', _v(capa, 'D4_root_cause')),
+            ('流出原因', _v(capa, 'D4_escape_cause')),
+        ]
     return ReportSection('D4 根本原因分析', 'Root Cause Analysis', rows)
 
 
-def _d5(capa, _simple) -> ReportSection:
-    return ReportSection('D5 永久對策', 'Permanent Corrective Action', [
-        ('永久對策內容', _v(capa, 'D5_action')),
+def _d5(capa, simple) -> ReportSection:
+    if simple:
+        actions = [('永久對策內容', _v(capa, 'D5_action'))]
+    else:
+        actions = [
+            ('永久對策（發生原因）', _v(capa, 'D5_action')),
+            ('永久對策（流出原因）', _v(capa, 'D5_escape_action')),
+        ]
+    return ReportSection('D5 永久對策', 'Permanent Corrective Action', actions + [
         ('預計實施日', _v(capa, 'D5_planned_date')),
         ('驗證計畫', _v(capa, 'D5_verify_plan')),
     ])

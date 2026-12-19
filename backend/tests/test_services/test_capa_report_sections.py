@@ -110,3 +110,28 @@ def test_simplified_fishbone_rows_use_chinese_labels_and_skip_empty():
     sections = {s.title: dict(s.rows) for s in build_d_sections(capa)}
 
     assert sections['D4 根本原因分析'] == {'根本原因': '刀具磨耗', '人員（Man）': '訓練不足'}
+
+
+def test_full_8d_prints_emergency_action_and_both_causes():
+    capa = _capa(
+        rigor='完整8D',
+        D0_emergency_action='通知客戶並停止出貨',
+        D4_escape_cause='首件檢驗未量測外徑',
+        D5_escape_action='首件檢驗表加入外徑量測',
+    )
+    sections = {s.title: dict(s.rows) for s in build_d_sections(capa)}
+
+    assert sections['D0 緊急應對']['緊急應對措施'] == '通知客戶並停止出貨'
+    d4 = sections['D4 根本原因分析']
+    assert (d4['發生原因'], d4['流出原因']) == ('刀具磨耗', '首件檢驗未量測外徑')
+    d5 = sections['D5 永久對策']
+    assert d5['永久對策（發生原因）'] == '縮短換刀週期'
+    assert d5['永久對策（流出原因）'] == '首件檢驗表加入外徑量測'
+
+
+def test_simplified_report_keeps_single_cause_and_action():
+    sections = {s.title: dict(s.rows) for s in build_d_sections(_capa())}
+
+    assert '流出原因' not in sections['D4 根本原因分析']
+    assert sections['D5 永久對策']['永久對策內容'] == '縮短換刀週期'
+    assert '永久對策（流出原因）' not in sections['D5 永久對策']

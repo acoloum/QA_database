@@ -8,6 +8,8 @@ import { RIGOR_OPTIONS, SEVERITY_OPTIONS } from './capaOptions';
 export interface D0PaneProps {
     symptom: string;
     setSymptom: (v: string) => void;
+    emergencyAction: string;
+    setEmergencyAction: (v: string) => void;
     criteria: string[];
     setCriteria: (v: string[]) => void;
     severity: CAPASeverity | '';
@@ -48,6 +50,8 @@ const SaveBar = ({ onSave, saving, readonly }: { onSave: () => void; saving: boo
 const D0Pane = ({
     symptom,
     setSymptom,
+    emergencyAction,
+    setEmergencyAction,
     criteria,
     setCriteria,
     severity,
@@ -75,6 +79,18 @@ const D0Pane = ({
                     value={symptom}
                     onChange={e => setSymptom(e.target.value)}
                     placeholder="請描述異常症狀…"
+                    disabled={readonly}
+                />
+            </Form.Group>
+
+            <Form.Group controlId="capa-d0-emergency-action" className="mb-3">
+                <Form.Label className="fw-semibold">緊急應對措施</Form.Label>
+                <Form.Control
+                    as="textarea"
+                    rows={2}
+                    value={emergencyAction}
+                    onChange={e => setEmergencyAction(e.target.value)}
+                    placeholder="例如：通知客戶、停止出貨、隔離在途與庫存品…"
                     disabled={readonly}
                 />
             </Form.Group>

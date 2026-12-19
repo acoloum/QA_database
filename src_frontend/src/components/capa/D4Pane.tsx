@@ -15,6 +15,9 @@ export interface D4PaneProps {
     setFishbone: (v: Record<string, string[]>) => void;
     rootCause: string;
     setRootCause: (v: string) => void;
+    /** 完整 8D：流出原因（為何未被攔截） */
+    escapeCause: string;
+    setEscapeCause: (v: string) => void;
     /** 簡化流程：根本原因在前，分析工具（5 Why／魚骨圖）選填收合 */
     simplified?: boolean;
     readonly?: boolean;
@@ -186,13 +189,15 @@ const hasFiveWhyContent = (rows: FiveWhyRow[]) => rows.some(r => r.why.trim() ||
 const hasFishboneContent = (data: Record<string, string[]>) =>
     Object.values(data).some(items => items.some(item => item.trim()));
 
-const RootCauseField = ({ label, value, onChange, readonly }: {
+const RootCauseField = ({ id = 'capa-d4-root-cause', label, value, onChange, readonly, placeholder = '請彙整根本原因…' }: {
+    id?: string;
     label: string;
     value: string;
     onChange: (v: string) => void;
     readonly?: boolean;
+    placeholder?: string;
 }) => (
-    <Form.Group controlId="capa-d4-root-cause">
+    <Form.Group controlId={id}>
         <Form.Label className="fw-semibold">{label}</Form.Label>
         <Form.Control
             as="textarea"
@@ -200,7 +205,7 @@ const RootCauseField = ({ label, value, onChange, readonly }: {
             value={value}
             onChange={e => onChange(e.target.value)}
             disabled={readonly}
-            placeholder="請彙整根本原因…"
+            placeholder={placeholder}
         />
     </Form.Group>
 );
@@ -251,6 +256,8 @@ const D4Pane = ({
     setFishbone,
     rootCause,
     setRootCause,
+    escapeCause,
+    setEscapeCause,
     simplified,
     readonly,
     onSave,
@@ -287,9 +294,22 @@ const D4Pane = ({
     return (
         <div>
             <AnalysisTool {...toolProps} />
-            <div className="mt-3">
-                <RootCauseField label="根本原因（彙整）" value={rootCause} onChange={setRootCause} readonly={readonly} />
-            </div>
+            {/* 完整 8D 分列：發生原因（為何做出不良）與流出原因（為何未被攔截） */}
+            <Row className="mt-3 g-3">
+                <Col md={6}>
+                    <RootCauseField
+                        label="發生原因" value={rootCause} onChange={setRootCause} readonly={readonly}
+                        placeholder="為什麼會做出不良…"
+                    />
+                </Col>
+                <Col md={6}>
+                    <RootCauseField
+                        id="capa-d4-escape-cause"
+                        label="流出原因" value={escapeCause} onChange={setEscapeCause} readonly={readonly}
+                        placeholder="為什麼不良沒有被攔截、流到下游或客戶…"
+                    />
+                </Col>
+            </Row>
             <SaveBar onSave={onSave} saving={saving} readonly={readonly} />
         </div>
     );

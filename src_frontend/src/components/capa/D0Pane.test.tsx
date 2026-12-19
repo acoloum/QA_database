@@ -22,6 +22,8 @@ describe('D0Pane', () => {
       <D0Pane
         symptom="異常症狀"
         setSymptom={noop}
+        emergencyAction=""
+        setEmergencyAction={noop}
         criteria={[]}
         setCriteria={setCriteria}
         severity=""
@@ -37,6 +39,7 @@ describe('D0Pane', () => {
     );
 
     expect(screen.getByLabelText('症狀描述')).toHaveValue('異常症狀');
+    expect(screen.getByLabelText('緊急應對措施')).toBeInTheDocument();
     expect(screen.getByLabelText('嚴重度')).toBeInTheDocument();
     expect(screen.getByLabelText('嚴格度（可 Override）')).toBeInTheDocument();
     expect(screen.getByLabelText('客戶要求結案日')).toBeInTheDocument();

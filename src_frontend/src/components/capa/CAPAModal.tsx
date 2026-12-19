@@ -58,12 +58,12 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
     });
     const {
         activeTab, setActiveTab, steps, stepDone, stepDirty, basicsDirty, hasUnsavedChanges, handleSeverityChange,
-        d0Symptom, setD0Symptom, d0Criteria, setD0Criteria, d0Severity, d0Rigor, setD0Rigor, d0Deadline, setD0Deadline,
+        d0Symptom, setD0Symptom, d0Emergency, setD0Emergency, d0Criteria, setD0Criteria, d0Severity, d0Rigor, setD0Rigor, d0Deadline, setD0Deadline,
         d1Champion, setD1Champion, d1Leader, setD1Leader, d1Members, setD1Members,
         d2What, setD2What, d2Where, setD2Where, d2When, setD2When, d2Who, setD2Who, d2Why, setD2Why, d2How, setD2How, d2HowMany, setD2HowMany,
         d3Action, setD3Action, d3EffDate, setD3EffDate, d3Verif, setD3Verif, d3NotRequired, setD3NotRequired,
-        d4Tool, setD4Tool, d4FiveWhy, setD4FiveWhy, d4Fishbone, setD4Fishbone, d4RootCause, setD4RootCause,
-        d5Action, setD5Action, d5PlannedDate, setD5PlannedDate, d5VerifyPlan, setD5VerifyPlan,
+        d4Tool, setD4Tool, d4FiveWhy, setD4FiveWhy, d4Fishbone, setD4Fishbone, d4RootCause, setD4RootCause, d4EscapeCause, setD4EscapeCause,
+        d5Action, setD5Action, d5EscapeAction, setD5EscapeAction, d5PlannedDate, setD5PlannedDate, d5VerifyPlan, setD5VerifyPlan,
         d6ImplDate, setD6ImplDate, d6Result, setD6Result, d6Verified, setD6Verified,
         d7Actions, toggleD7, updateD7Field, d7NotRequired, setD7NotRequired,
         d8Confirm, setD8Confirm, d8Recog, setD8Recog, handleClose8D,
@@ -173,6 +173,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                     {prefillNotice(0)}
                                     <D0Pane
                                         symptom={d0Symptom} setSymptom={setD0Symptom}
+                                        emergencyAction={d0Emergency} setEmergencyAction={setD0Emergency}
                                         criteria={d0Criteria} setCriteria={setD0Criteria}
                                         severity={d0Severity} setSeverity={handleSeverityChange}
                                         rigor={d0Rigor} setRigor={setD0Rigor}
@@ -238,6 +239,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         fiveWhy={d4FiveWhy} setFiveWhy={setD4FiveWhy}
                                         fishbone={d4Fishbone} setFishbone={setD4Fishbone}
                                         rootCause={d4RootCause} setRootCause={setD4RootCause}
+                                        escapeCause={d4EscapeCause} setEscapeCause={setD4EscapeCause}
                                         simplified={isSimplified}
                                         readonly={isReadOnly}
                                         onSave={saveD4}
@@ -249,6 +251,8 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                 <Tab.Pane eventKey="d5">
                                     <D5Pane
                                         action={d5Action} setAction={setD5Action}
+                                        escapeAction={d5EscapeAction} setEscapeAction={setD5EscapeAction}
+                                        simplified={isSimplified}
                                         plannedDate={d5PlannedDate} setPlannedDate={setD5PlannedDate}
                                         verifyPlan={d5VerifyPlan} setVerifyPlan={setD5VerifyPlan}
                                         readonly={isReadOnly}

@@ -340,6 +340,7 @@ class CAPAService:
         _setif(ca, 'd0_symptom',   data, 'D0_symptom')
         _setif(ca, 'd0_criteria',  data, 'D0_criteria')
         _setif(ca, 'd0_deadline',  data, 'D0_deadline',  _parse_date)
+        _setif(ca, 'd0_emergency_action', data, 'D0_emergency_action')
         if 'D0_severity' in data:
             ca.d0_severity = data['D0_severity']
             # 聯動嚴格度（若 rigor 未被明確 override）
@@ -371,9 +372,11 @@ class CAPAService:
         _setif(ca, 'd4_five_why',   data, 'D4_five_why')
         _setif(ca, 'd4_fishbone',   data, 'D4_fishbone')
         _setif(ca, 'd4_root_cause', data, 'D4_root_cause')
+        _setif(ca, 'd4_escape_cause', data, 'D4_escape_cause')
 
         # D5
         _setif(ca, 'd5_action',       data, 'D5_action')
+        _setif(ca, 'd5_escape_action', data, 'D5_escape_action')
         _setif(ca, 'd5_planned_date', data, 'D5_planned_date', _parse_date)
         _setif(ca, 'd5_verify_plan',  data, 'D5_verify_plan')
 
@@ -731,17 +734,24 @@ class CAPAService:
             )
             or any(v for v in (ca.d4_fishbone or {}).values() if v)
         )
+        # 已確認步驟為 NULL：新判定上線前建立的舊單據，沿用舊規則
+        legacy = ca.confirmed_steps is None
+
         def confirmed(step: str) -> bool:
-            # NULL：此機制上線前的舊單據，沿用「有內容即完成」
-            return ca.confirmed_steps is None or step in ca.confirmed_steps
+            return legacy or step in ca.confirmed_steps
+
+        # 完整 8D 新單據須分別找出發生原因與流出原因，並各有對策
+        needs_escape = not legacy and steps == RIGOR_STEPS['完整8D']
 
         completed = []
         if confirmed('D0') and (ca.d0_symptom or ca.d0_severity): completed.append(0)
         if ca.d1_leader_id:                    completed.append(1)
         if confirmed('D2') and (ca.d2_what or ca.d2): completed.append(2)
         if ca.d3_action or ca.d3 or ca.d3_not_required: completed.append(3)
-        if ca.d4_root_cause or ca.d4 or d4_tool_filled: completed.append(4)
-        if ca.d5_action or ca.d5:              completed.append(5)
+        if (ca.d4_root_cause or ca.d4 or d4_tool_filled) and (not needs_escape or ca.d4_escape_cause):
+            completed.append(4)
+        if (ca.d5_action or ca.d5) and (not needs_escape or ca.d5_escape_action):
+            completed.append(5)
         if ca.d6_verified:                     completed.append(6)
         if _any_d7_checked(ca.d7_actions) or ca.d7_not_required: completed.append(7)
         if ca.d8_confirmation:                 completed.append(8)
@@ -898,6 +908,7 @@ class CAPAService:
             'D0_criteria':  ca.d0_criteria,
             'D0_severity':  ca.d0_severity,
             'D0_deadline':  ca.d0_deadline.isoformat() if ca.d0_deadline else None,
+            'D0_emergency_action': ca.d0_emergency_action,
             # D1
             'D1_champion_id': ca.d1_champion_id,
             'D1_leader_id':   ca.d1_leader_id,
@@ -919,8 +930,10 @@ class CAPAService:
             'D4_five_why':   ca.d4_five_why,
             'D4_fishbone':   ca.d4_fishbone,
             'D4_root_cause': ca.d4_root_cause,
+            'D4_escape_cause': ca.d4_escape_cause,
             # D5
             'D5_action':       ca.d5_action,
+            'D5_escape_action': ca.d5_escape_action,
             'D5_planned_date': ca.d5_planned_date.isoformat() if ca.d5_planned_date else None,
             'D5_verify_plan':  ca.d5_verify_plan,
             # D6

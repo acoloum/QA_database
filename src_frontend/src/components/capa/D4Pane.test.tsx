@@ -19,6 +19,7 @@ describe('D4Pane', () => {
         setFishbone={noop}
         rootCause="根本原因"
         setRootCause={noop}
+        escapeCause="" setEscapeCause={noop}
         onSave={onSave}
         saving={false}
       />,
@@ -45,6 +46,7 @@ describe('D4Pane', () => {
         setFishbone={noop}
         rootCause=""
         setRootCause={noop}
+        escapeCause="" setEscapeCause={noop}
         onSave={noop}
         saving={false}
       />,
@@ -64,6 +66,7 @@ describe('D4Pane', () => {
       <D4Pane
         tool="5why" setTool={setTool} fiveWhy={[]} setFiveWhy={noop}
         fishbone={{}} setFishbone={noop} rootCause="刀具磨耗" setRootCause={noop}
+        escapeCause="" setEscapeCause={noop}
         simplified onSave={noop} saving={false}
       />,
     );
@@ -84,6 +87,7 @@ describe('D4Pane', () => {
       <D4Pane
         tool="5why" setTool={noop} fiveWhy={[{ why: '為何超差', answer: '刀具磨耗' }]} setFiveWhy={noop}
         fishbone={{}} setFishbone={noop} rootCause="" setRootCause={noop}
+        escapeCause="" setEscapeCause={noop}
         simplified onSave={noop} saving={false}
       />,
     );
@@ -96,11 +100,29 @@ describe('D4Pane', () => {
       <D4Pane
         tool="fishbone" setTool={noop} fiveWhy={[]} setFiveWhy={noop}
         fishbone={{ man: ['人員訓練不足'] }} setFishbone={noop} rootCause="" setRootCause={noop}
+        escapeCause="" setEscapeCause={noop}
         simplified onSave={noop} saving={false}
       />,
     );
 
     expect(screen.getByLabelText('根本原因')).toBeInTheDocument();
     expect(screen.getByDisplayValue('人員訓練不足')).toBeInTheDocument();
+  });
+
+  it('完整 8D 分列發生原因與流出原因，簡化流程只有根本原因', () => {
+    const setEscapeCause = vi.fn();
+    const props = {
+      tool: '5why', setTool: noop, fiveWhy: [], setFiveWhy: noop, fishbone: {}, setFishbone: noop,
+      rootCause: '刀具磨耗', setRootCause: noop, escapeCause: '', setEscapeCause, onSave: noop, saving: false,
+    };
+    const { rerender } = render(<D4Pane {...props} />);
+
+    expect(screen.getByLabelText('發生原因')).toHaveValue('刀具磨耗');
+    fireEvent.change(screen.getByLabelText('流出原因'), { target: { value: '首件未量測' } });
+    expect(setEscapeCause).toHaveBeenCalledWith('首件未量測');
+
+    rerender(<D4Pane {...props} simplified />);
+    expect(screen.getByLabelText('根本原因')).toBeInTheDocument();
+    expect(screen.queryByLabelText('流出原因')).not.toBeInTheDocument();
   });
 });

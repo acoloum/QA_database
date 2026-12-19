@@ -476,3 +476,48 @@ def test_d7_not_required_conflicts_with_checked_items(app, db_session):
             'D7_actions': [{'type': 'sop', 'checked': True}],
             'D7_not_required': True,
         })
+
+
+# ── 完整 8D：發生原因／流出原因、緊急應對措施 ─────────────────────────
+
+def _new_full_capa(**overrides):
+    """新規則下的完整 8D 單據（已確認步驟不為 NULL）。"""
+    return _simplified_capa(rigor='完整8D', confirmed_steps=[], **overrides)
+
+
+def test_new_full_8d_requires_escape_cause_and_action(app, db_session):
+    capa = _new_full_capa(eight_d_number='CAPA-ESCAPE', d5_action='縮短換刀週期')
+    db_session.add(capa)
+    db_session.commit()
+    status = CAPAService._calc_progress(capa)['step_status']
+    assert status['4'] is False and status['5'] is False   # 只有發生原因與其對策
+
+    result = CAPAService.update_step(capa.id, {
+        'D4_escape_cause': '首件檢驗未量測外徑',
+        'D5_escape_action': '首件檢驗表加入外徑量測',
+    })
+    assert result['D4_escape_cause'] == '首件檢驗未量測外徑'
+    assert result['D5_escape_action'] == '首件檢驗表加入外徑量測'
+    assert result['progress']['step_status']['4'] is True
+    assert result['progress']['step_status']['5'] is True
+
+
+def test_legacy_full_8d_and_simplified_do_not_require_escape_cause(app, db_session):
+    legacy = _simplified_capa(eight_d_number='CAPA-LEGACY-8D', rigor='完整8D', d5_action='對策')
+    simplified = _simplified_capa(eight_d_number='CAPA-NEW-5D', confirmed_steps=[], d5_action='對策')
+    db_session.add_all([legacy, simplified])
+    db_session.commit()
+
+    for capa in (legacy, simplified):
+        status = CAPAService._calc_progress(capa)['step_status']
+        assert status['4'] is True and status['5'] is True
+
+
+def test_d0_emergency_action_is_saved(app, db_session):
+    capa = _new_full_capa(eight_d_number='CAPA-ERA')
+    db_session.add(capa)
+    db_session.commit()
+
+    result = CAPAService.update_step(capa.id, {'step': 'D0', 'D0_emergency_action': '通知客戶並停止出貨'})
+
+    assert result['D0_emergency_action'] == '通知客戶並停止出貨'

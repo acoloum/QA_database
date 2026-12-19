@@ -3,6 +3,10 @@ import { Button, Col, Form, Row, Spinner } from 'react-bootstrap';
 export interface D5PaneProps {
     action: string;
     setAction: (v: string) => void;
+    escapeAction: string;
+    setEscapeAction: (v: string) => void;
+    /** 簡化流程只有一個永久對策；完整 8D 分列針對發生原因與流出原因的對策 */
+    simplified?: boolean;
     plannedDate: string;
     setPlannedDate: (v: string) => void;
     verifyPlan: string;
@@ -30,6 +34,9 @@ const SaveBar = ({ onSave, saving, readonly }: { onSave: () => void; saving: boo
 const D5Pane = ({
     action,
     setAction,
+    escapeAction,
+    setEscapeAction,
+    simplified,
     plannedDate,
     setPlannedDate,
     verifyPlan,
@@ -40,16 +47,31 @@ const D5Pane = ({
 }: D5PaneProps) => (
     <div>
         <Form.Group controlId="capa-d5-action" className="mb-3">
-            <Form.Label className="fw-semibold">永久對策內容</Form.Label>
+            <Form.Label className="fw-semibold">
+                {simplified ? '永久對策內容' : '永久對策（針對發生原因）'}
+            </Form.Label>
             <Form.Control
                 as="textarea"
-                rows={4}
+                rows={simplified ? 4 : 3}
                 value={action}
                 onChange={e => setAction(e.target.value)}
                 disabled={readonly}
-                placeholder="請描述永久對策…"
+                placeholder={simplified ? '請描述永久對策…' : '如何讓不良不再被做出來…'}
             />
         </Form.Group>
+        {!simplified && (
+            <Form.Group controlId="capa-d5-escape-action" className="mb-3">
+                <Form.Label className="fw-semibold">永久對策（針對流出原因）</Form.Label>
+                <Form.Control
+                    as="textarea"
+                    rows={3}
+                    value={escapeAction}
+                    onChange={e => setEscapeAction(e.target.value)}
+                    disabled={readonly}
+                    placeholder="如何讓不良即使發生也能被攔截，不再流出…"
+                />
+            </Form.Group>
+        )}
         <Row className="mb-3">
             <Col md={4}>
                 <Form.Group controlId="capa-d5-planned-date">

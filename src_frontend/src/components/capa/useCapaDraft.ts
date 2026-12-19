@@ -17,6 +17,7 @@ const emptyDraft: CapaDraftState = {
     d0Severity: '',
     d0Rigor: '完整8D',
     d0Deadline: '',
+    d0Emergency: '',
     d1Champion: '',
     d1Leader: '',
     d1Members: [],
@@ -35,7 +36,9 @@ const emptyDraft: CapaDraftState = {
     d4FiveWhy: [],
     d4Fishbone: {},
     d4RootCause: '',
+    d4EscapeCause: '',
     d5Action: '',
+    d5EscapeAction: '',
     d5PlannedDate: '',
     d5VerifyPlan: '',
     d6ImplDate: '',
@@ -57,6 +60,7 @@ export const sectionPayload = (section: DraftSection, d: CapaDraftState): Record
             D0_criteria: d.d0Criteria,
             D0_severity: d.d0Severity || null,
             D0_deadline: d.d0Deadline || null,
+            D0_emergency_action: d.d0Emergency,
             rigor: d.d0Rigor,
         };
         case 'basics': return {
@@ -90,9 +94,11 @@ export const sectionPayload = (section: DraftSection, d: CapaDraftState): Record
             D4_five_why: d.d4Tool === '5why' ? d.d4FiveWhy : null,
             D4_fishbone: d.d4Tool === 'fishbone' ? d.d4Fishbone : null,
             D4_root_cause: d.d4RootCause,
+            D4_escape_cause: d.d4EscapeCause,
         };
         case 'D5': return {
             D5_action: d.d5Action,
+            D5_escape_action: d.d5EscapeAction,
             D5_planned_date: d.d5PlannedDate || null,
             D5_verify_plan: d.d5VerifyPlan,
         };
@@ -249,6 +255,7 @@ export const useCapaDraft = ({
         setD0Criteria: (value: string[]) => setField('d0Criteria', value),
         setD0Rigor: (value: string) => setField('d0Rigor', value),
         setD0Deadline: (value: string) => setField('d0Deadline', value),
+        setD0Emergency: (value: string) => setField('d0Emergency', value),
         setD1Champion: (value: number | '') => setField('d1Champion', value),
         setD1Leader: (value: number | '') => setField('d1Leader', value),
         setD1Members: (value: number[]) => setField('d1Members', value),
@@ -267,7 +274,9 @@ export const useCapaDraft = ({
         setD4FiveWhy: (value: { why: string; answer: string }[]) => setField('d4FiveWhy', value),
         setD4Fishbone: (value: Record<string, string[]>) => setField('d4Fishbone', value),
         setD4RootCause: (value: string) => setField('d4RootCause', value),
+        setD4EscapeCause: (value: string) => setField('d4EscapeCause', value),
         setD5Action: (value: string) => setField('d5Action', value),
+        setD5EscapeAction: (value: string) => setField('d5EscapeAction', value),
         setD5PlannedDate: (value: string) => setField('d5PlannedDate', value),
         setD5VerifyPlan: (value: string) => setField('d5VerifyPlan', value),
         setD6ImplDate: (value: string) => setField('d6ImplDate', value),

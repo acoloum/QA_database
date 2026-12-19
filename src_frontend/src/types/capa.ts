@@ -45,6 +45,7 @@ export interface CAPADetail {
     D0_criteria?: string[] | null;
     D0_severity?: CAPASeverity | null;
     D0_deadline?: string | null;
+    D0_emergency_action?: string | null;
     D1_champion_id?: number | null;
     D1_leader_id?: number | null;
     D1_members?: number[] | null;
@@ -64,8 +65,10 @@ export interface CAPADetail {
     D4_tool?: string | null;
     D4_five_why?: unknown[] | null;
     D4_fishbone?: Record<string, string[]> | null;
-    D4_root_cause?: string | null;
-    D5_action?: string | null;
+    D4_root_cause?: string | null;      // 完整 8D 為發生原因
+    D4_escape_cause?: string | null;
+    D5_action?: string | null;          // 完整 8D 為針對發生原因的對策
+    D5_escape_action?: string | null;
     D5_planned_date?: string | null;
     D5_verify_plan?: string | null;
     D6_implement_date?: string | null;

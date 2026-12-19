@@ -3238,6 +3238,7 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d0_criteria  = db.Column('D0_判斷準則',   JsonType,   nullable=True)   # list of strings
     d0_severity  = db.Column('D0_嚴重度',     db.String(20), nullable=True)  # Critical|Major|Minor
     d0_deadline  = db.Column('D0_客戶要求結案日', db.Date, nullable=True)
+    d0_emergency_action = db.Column('D0_緊急應對措施', db.Text, nullable=True)   # migration 64
 
     # --- D1 小組（結構化）---
     d1_champion_id = db.Column('D1_Champion', db.Integer, db.ForeignKey('品管人員.識別碼'), nullable=True)
@@ -3270,11 +3271,13 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d4_tool         = db.Column('D4_工具',        db.String(20), nullable=True)  # '5why'|'fishbone'|'both'
     d4_five_why     = db.Column('D4_5Why資料',    JsonType, nullable=True)  # [{q,a}, ...]
     d4_fishbone     = db.Column('D4_魚骨圖資料',  JsonType, nullable=True)  # {man:[],machine:[],material:[],method:[],measurement:[],environment:[]}
-    d4_root_cause   = db.Column('D4_根本原因',    db.Text, nullable=True)
+    d4_root_cause   = db.Column('D4_根本原因',    db.Text, nullable=True)   # 完整 8D 視為「發生原因」
+    d4_escape_cause = db.Column('D4_流出原因',    db.Text, nullable=True)   # 為何未被攔截（migration 64）
     d4 = db.Column('D4_真因分析', db.Text, nullable=True)
 
     # --- D5 永久對策 ---
-    d5_action       = db.Column('D5_對策內容',     db.Text, nullable=True)
+    d5_action       = db.Column('D5_對策內容',     db.Text, nullable=True)   # 完整 8D 視為針對發生原因
+    d5_escape_action = db.Column('D5_流出對策',    db.Text, nullable=True)   # 針對流出原因（migration 64）
     d5_planned_date = db.Column('D5_預計實施日',   db.Date, nullable=True)
     d5_verify_plan  = db.Column('D5_驗證計畫',     db.Text, nullable=True)
     d5 = db.Column('D5_永久對策', db.Text, nullable=True)
