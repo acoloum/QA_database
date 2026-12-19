@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { D_STEP_LABELS, RIGOR_STEPS } from '../../hooks/useCapa';
+import { ApiError } from '../../services/apiError';
 import type { CAPADetail, CAPAIcaStatus, CAPASeverity, D7Action } from '../../types';
 import { createCapaDraft, type CapaDraftState } from './capaDraft';
 import { toContainmentPayload, type ContainmentDraftRow } from './capaContainment';
@@ -57,6 +58,8 @@ const emptyDraft: CapaDraftState = {
 
 /** 各分頁（與簡化流程基本資訊列）儲存時送出的內容；也用來判斷是否有未儲存的變更 */
 export type DraftSection = 'D0' | 'D1' | 'D2' | 'D3' | 'D4' | 'D5' | 'D6' | 'D7' | 'D8' | 'basics';
+
+const ALL_SECTIONS: DraftSection[] = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'basics'];
 
 export const sectionPayload = (section: DraftSection, d: CapaDraftState): Record<string, unknown> => {
     switch (section) {
@@ -145,17 +148,47 @@ export const mergeDraft = (
     return merged;
 };
 
+/**
+ * 伺服器資料更新時決定各分頁要帶哪個內容指紋：
+ * 使用者正在改、且內容與伺服器新值不同的分頁，沿用開始編輯時的指紋，
+ * 這樣若別人在這段期間改了同一分頁，儲存時後端才會發現並拒絕；其餘分頁改用新指紋。
+ */
+export const mergeVersions = (
+    draft: CapaDraftState,
+    baseline: CapaDraftState,
+    next: CapaDraftState,
+    versions: Record<string, string>,
+    nextVersions: Record<string, string>,
+): Record<string, string> => {
+    const merged = { ...nextVersions };
+    ALL_SECTIONS.forEach(section => {
+        const editing = isSectionDirty(section, draft, baseline) && isSectionDirty(section, draft, next);
+        if (editing && versions[section]) merged[section] = versions[section];
+    });
+    return merged;
+};
+
+/** 儲存被拒（分頁已被他人修改）時，後端回傳的最新指紋；其他錯誤回傳 null */
+export const conflictVersion = (err: unknown): string | null => {
+    if (!(err instanceof ApiError) || err.code !== 'CONFLICT') return null;
+    const version = err.details?.current_version;
+    return typeof version === 'string' ? version : null;
+};
+
 interface DraftStore {
     draft: CapaDraftState;
     baseline: CapaDraftState;   // 最近一次從伺服器載入的內容
     loadedId: number | null;
+    /** 各分頁儲存時要帶的內容指紋（多人同時編輯保護） */
+    versions: Record<string, string>;
 }
 
 export interface UseCapaDraftParams {
     capa?: CAPADetail | null;
     capaId: number | null;
     isClosed: boolean;
-    onUpdateStep: (id: number, data: Record<string, unknown>) => void;
+    /** 回傳 Promise 時，儲存因分頁已被他人修改而失敗，會改用最新指紋，再按一次儲存即可 */
+    onUpdateStep: (id: number, data: Record<string, unknown>) => Promise<unknown> | void;
     onCloseCapa: (data: { id: number; D8_confirmation: string; follow_up_due: string | null }) => void;
 }
 
@@ -166,7 +199,9 @@ export const useCapaDraft = ({
     onUpdateStep,
     onCloseCapa,
 }: UseCapaDraftParams) => {
-    const [store, setStore] = useState<DraftStore>({ draft: emptyDraft, baseline: emptyDraft, loadedId: null });
+    const [store, setStore] = useState<DraftStore>({
+        draft: emptyDraft, baseline: emptyDraft, loadedId: null, versions: {},
+    });
     const { draft, baseline } = store;
 
     const setDraft = (update: (prev: CapaDraftState) => CapaDraftState) =>
@@ -182,9 +217,15 @@ export const useCapaDraft = ({
         queueMicrotask(() => {
             if (cancelled) return;
             const next = createCapaDraft(capa);
+            const nextVersions = capa.section_versions ?? {};
             setStore(prev => prev.loadedId === capa.id
-                ? { draft: mergeDraft(prev.draft, prev.baseline, next), baseline: next, loadedId: capa.id }
-                : { draft: next, baseline: next, loadedId: capa.id });
+                ? {
+                    draft: mergeDraft(prev.draft, prev.baseline, next),
+                    baseline: next,
+                    loadedId: capa.id,
+                    versions: mergeVersions(prev.draft, prev.baseline, next, prev.versions, nextVersions),
+                }
+                : { draft: next, baseline: next, loadedId: capa.id, versions: nextVersions });
         });
         return () => { cancelled = true; };
     }, [capa]);
@@ -215,7 +256,16 @@ export const useCapaDraft = ({
     const saveSection = (section: DraftSection) => {
         if (!capaId) return;
         // step 讓後端記錄「使用者已確認此步驟」（D0／D2 有預填，需儲存過才算完成）
-        onUpdateStep(capaId, { step: section, ...sectionPayload(section, draft) });
+        const payload: Record<string, unknown> = { step: section, ...sectionPayload(section, draft) };
+        const baseVersion = store.versions[section];
+        if (baseVersion) payload.base_version = baseVersion;
+        Promise.resolve(onUpdateStep(capaId, payload)).catch(err => {
+            // 已被他人修改：改用最新指紋（畫面會重新載入並保留尚未儲存的修改），確認後再存即可
+            const latest = conflictVersion(err);
+            if (latest) {
+                setStore(prev => ({ ...prev, versions: { ...prev.versions, [section]: latest } }));
+            }
+        });
     };
 
     const toggleD7 = (idx: number, checked: boolean) => {
@@ -244,9 +294,7 @@ export const useCapaDraft = ({
     const sectionDirty = (section: DraftSection) =>
         store.loadedId !== null && isSectionDirty(section, draft, baseline);
     const stepDirty = (n: number) => sectionDirty(`D${n}` as DraftSection);
-    const hasUnsavedChanges = (
-        ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'basics'] as DraftSection[]
-    ).some(sectionDirty);
+    const hasUnsavedChanges = ALL_SECTIONS.some(sectionDirty);
     // 結案前提醒用：D8 效果確認會隨結案送出，不算未儲存
     const unsavedStepLabels = [
         ...(sectionDirty('basics') ? ['基本資訊'] : []),

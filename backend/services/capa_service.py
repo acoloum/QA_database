@@ -11,6 +11,7 @@ from ..utils import generate_number, ilike_contains
 from .task_service import TaskService
 from .audit_service import AuditService
 from .capa_audit import changed_fields, step_snapshot
+from .capa_concurrency import SECTION_FIELDS, section_conflict, section_versions
 from .list_export import build_list_workbook, ensure_export_size
 
 # 嚴重度 → 嚴格度預設映射（可 override）
@@ -420,8 +421,16 @@ class CAPAService:
         capa_id: int, data: Dict[str, Any], *, actor_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """更新任意 D 步驟欄位（不觸發 gate，gate 由 close 路由處理）。
-        有欄位變動時寫入稽核紀錄（只記變動欄位的改前／改後）。"""
-        ca = CorrectiveAction.active_query().filter_by(id=capa_id).first()
+        有欄位變動時寫入稽核紀錄（只記變動欄位的改前／改後）。
+
+        帶 base_version（該分頁載入時的內容指紋）時，若此分頁已被他人修改則拒絕儲存（409）。"""
+        # 鎖住此列，讓「比對指紋 → 寫入」之間不會被其他儲存插隊
+        ca = db.session.execute(
+            db.select(CorrectiveAction)
+            .where(CorrectiveAction.id == capa_id, CorrectiveAction.deleted_at.is_(None))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
         if not ca:
             raise ValueError('CAPA 不存在')
         if ca.status == '已結案':
@@ -437,6 +446,17 @@ class CAPAService:
 
         # 記錄使用者實際儲存過的步驟（前端各分頁儲存時會帶 step）
         step = data.get('step')
+
+        # 多人同時編輯：此分頁內容與載入時不同，表示已被他人修改
+        base_version = data.pop('base_version', None)
+        if base_version is not None:
+            if not isinstance(base_version, str):
+                raise ValueError('base_version 格式錯誤')
+            if isinstance(step, str) and step in SECTION_FIELDS:
+                current = section_versions(step_field_values(ca))[step]
+                if base_version != current:
+                    label = D_STEP_LABELS.get(int(step[1:])) if step.startswith('D') else '基本資訊'
+                    raise section_conflict(ca.id, step, label or step, current)
         if step in STEP_KEYS and ca.confirmed_steps is not None and step not in ca.confirmed_steps:
             ca.confirmed_steps = [*ca.confirmed_steps, step]   # 指派新 list，JSON 變更才會被偵測
 
@@ -1226,6 +1246,7 @@ class CAPAService:
                 }
 
         tasks = TaskService.list_by_source('capa', ca.id)
+        step_values = step_field_values(ca)
         # 共用此 CAPA 的所有客訴（含來源客訴與後續關聯者）
         linked_complaints = [
             {
@@ -1251,50 +1272,11 @@ class CAPAService:
             'rigor':           ca.rigor,
             'status':          ca.status,
             'progress':        progress,
-            # D0
-            'D0_symptom':   ca.d0_symptom,
-            'D0_criteria':  ca.d0_criteria,
-            'D0_severity':  ca.d0_severity,
-            'D0_deadline':  ca.d0_deadline.isoformat() if ca.d0_deadline else None,
-            'D0_emergency_action': ca.d0_emergency_action,
-            # D1
-            'D1_champion_id': ca.d1_champion_id,
-            'D1_leader_id':   ca.d1_leader_id,
-            'D1_members':     ca.d1_members,
+            # D0–D7 可編輯欄位與各分頁的內容指紋（多人同時編輯保護）
+            **step_values,
+            'section_versions': section_versions(step_values),
             'D1_leader_name': ca.leader.name if ca.leader else None,
             'D1_champion_name': ca.champion.name if ca.champion else None,
-            # D2
-            'D2_what':     ca.d2_what, 'D2_where': ca.d2_where,
-            'D2_when':     ca.d2_when, 'D2_who':   ca.d2_who,
-            'D2_why':      ca.d2_why,  'D2_how':   ca.d2_how,
-            'D2_how_many': ca.d2_how_many,
-            # D3
-            'D3_action':        ca.d3_action,
-            'D3_effective_date': ca.d3_effective_date.isoformat() if ca.d3_effective_date else None,
-            'D3_verification':  ca.d3_verification,
-            'D3_containment':   ca.d3_containment or [],
-            'D3_not_required':  bool(ca.d3_not_required),
-            # D4
-            'D4_tool':       ca.d4_tool,
-            'D4_five_why':   ca.d4_five_why,
-            'D4_fishbone':   ca.d4_fishbone,
-            'D4_root_cause': ca.d4_root_cause,
-            'D4_escape_cause': ca.d4_escape_cause,
-            # D5
-            'D5_action':       ca.d5_action,
-            'D5_escape_action': ca.d5_escape_action,
-            'D5_planned_date': ca.d5_planned_date.isoformat() if ca.d5_planned_date else None,
-            'D5_verify_plan':  ca.d5_verify_plan,
-            # D6
-            'D6_implement_date': ca.d6_implement_date.isoformat() if ca.d6_implement_date else None,
-            'D6_result':         ca.d6_result,
-            'D6_verified':       ca.d6_verified,
-            'D6_ica_status':       ca.d6_ica_status,
-            'D6_ica_removed_date': ca.d6_ica_removed_date.isoformat() if ca.d6_ica_removed_date else None,
-            'D6_ica_keep_reason':  ca.d6_ica_keep_reason,
-            # D7
-            'D7_actions': ca.d7_actions or [],
-            'D7_not_required': bool(ca.d7_not_required),
             'tasks':      tasks,
             # D8
             'D8_close_date':   ca.d8_close_date.isoformat() if ca.d8_close_date else None,
@@ -1314,6 +1296,60 @@ class CAPAService:
 
 
 # ── 工具函數 ─────────────────────────────────────────────────
+def _iso(value: Optional[date]) -> Optional[str]:
+    return value.isoformat() if value else None
+
+
+def step_field_values(ca: CorrectiveAction) -> Dict[str, Any]:
+    """D0–D7 可編輯欄位（API 格式）；明細回傳與內容指紋共用，確保兩邊算法一致。"""
+    return {
+        # D0
+        'D0_symptom':   ca.d0_symptom,
+        'D0_criteria':  ca.d0_criteria,
+        'D0_severity':  ca.d0_severity,
+        'D0_deadline':  _iso(ca.d0_deadline),
+        'D0_emergency_action': ca.d0_emergency_action,
+        # D1
+        'D1_champion_id': ca.d1_champion_id,
+        'D1_leader_id':   ca.d1_leader_id,
+        'D1_members':     ca.d1_members,
+        # D2
+        'D2_what':     ca.d2_what, 'D2_where': ca.d2_where,
+        'D2_when':     ca.d2_when, 'D2_who':   ca.d2_who,
+        'D2_why':      ca.d2_why,  'D2_how':   ca.d2_how,
+        'D2_how_many': ca.d2_how_many,
+        # D3
+        'D3_action':        ca.d3_action,
+        'D3_effective_date': _iso(ca.d3_effective_date),
+        'D3_verification':  ca.d3_verification,
+        'D3_containment':   ca.d3_containment or [],
+        'D3_not_required':  bool(ca.d3_not_required),
+        # D4
+        'D4_tool':       ca.d4_tool,
+        'D4_five_why':   ca.d4_five_why,
+        'D4_fishbone':   ca.d4_fishbone,
+        'D4_root_cause': ca.d4_root_cause,
+        'D4_escape_cause': ca.d4_escape_cause,
+        # D5
+        'D5_action':       ca.d5_action,
+        'D5_escape_action': ca.d5_escape_action,
+        'D5_planned_date': _iso(ca.d5_planned_date),
+        'D5_verify_plan':  ca.d5_verify_plan,
+        # D6
+        'D6_implement_date': _iso(ca.d6_implement_date),
+        'D6_result':         ca.d6_result,
+        'D6_verified':       ca.d6_verified,
+        'D6_ica_status':       ca.d6_ica_status,
+        'D6_ica_removed_date': _iso(ca.d6_ica_removed_date),
+        'D6_ica_keep_reason':  ca.d6_ica_keep_reason,
+        # D7
+        'D7_actions': ca.d7_actions or [],
+        'D7_not_required': bool(ca.d7_not_required),
+        # 嚴格度（D0 與基本資訊列會一起儲存）
+        'rigor': ca.rigor,
+    }
+
+
 def validate_follow_up_due(due: date, today: date) -> None:
     """效果追蹤日須晚於今天，且不超過 FOLLOW_UP_MAX_DAYS 天。"""
     if due <= today:

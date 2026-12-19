@@ -1,9 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../../services/apiError';
 import type { CAPADetail } from '../../types';
 import { createCapaDraft } from './capaDraft';
-import { mergeDraft, useCapaDraft } from './useCapaDraft';
+import { conflictVersion, mergeDraft, useCapaDraft } from './useCapaDraft';
 
 const baseCapa = {
   id: 1,
@@ -16,7 +17,21 @@ const baseCapa = {
   D2_what: '外徑超差',
   D4_root_cause: '',
   progress: { total_steps: 9, completed_steps: 1, percent: 11, step_status: { '0': false, '2': true } },
+  section_versions: { D2: 'd2-v1', D4: 'd4-v1' },
 } as unknown as CAPADetail;
+
+const conflict = (version: string) => new ApiError({
+  message: '「D2 問題描述」已被編輯者乙修改', status: 409, code: 'CONFLICT',
+  details: { section: 'D2', current_version: version },
+});
+
+describe('conflictVersion', () => {
+  it('只從分頁衝突錯誤取出最新指紋', () => {
+    expect(conflictVersion(conflict('d2-v9'))).toBe('d2-v9');
+    expect(conflictVersion(new ApiError({ message: 'x', code: 'VALIDATION_ERROR' }))).toBeNull();
+    expect(conflictVersion(new Error('x'))).toBeNull();
+  });
+});
 
 describe('mergeDraft', () => {
   it('保留使用者改過的欄位，其餘採用伺服器新值，目前分頁不變', () => {
@@ -74,6 +89,62 @@ describe('useCapaDraft', () => {
     act(() => result.current.saveD2());
 
     expect(onUpdateStep).toHaveBeenCalledWith(1, expect.objectContaining({ step: 'D2', D2_what: '外徑超差' }));
+  });
+
+  it('儲存時帶上載入當下的分頁指紋', async () => {
+    const { result, onUpdateStep } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+
+    act(() => result.current.saveD2());
+
+    expect(onUpdateStep).toHaveBeenCalledWith(1, expect.objectContaining({ step: 'D2', base_version: 'd2-v1' }));
+  });
+
+  it('編輯中的分頁被他人改過時，重新載入後仍帶舊指紋，讓後端擋下', async () => {
+    const { result, rerender, onUpdateStep } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+    act(() => result.current.setD2What('甲的描述'));
+
+    // 別人存了 D2 與 D4；畫面重新查詢
+    rerender({ current: {
+      ...baseCapa, D2_where: '二廠', D4_root_cause: '乙的真因',
+      section_versions: { D2: 'd2-v2', D4: 'd4-v2' },
+    } as CAPADetail });
+    await waitFor(() => expect(result.current.d4RootCause).toBe('乙的真因'));
+
+    act(() => result.current.saveD2());
+    expect(onUpdateStep).toHaveBeenLastCalledWith(1, expect.objectContaining({ base_version: 'd2-v1' }));
+    // 沒在編輯的分頁改用新指紋
+    act(() => result.current.saveD4());
+    expect(onUpdateStep).toHaveBeenLastCalledWith(1, expect.objectContaining({ base_version: 'd4-v2' }));
+  });
+
+  it('自己儲存成功、重新載入後改用新指紋', async () => {
+    const { result, rerender, onUpdateStep } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+    act(() => result.current.setD2What('甲的描述'));
+
+    rerender({ current: {
+      ...baseCapa, D2_what: '甲的描述', section_versions: { D2: 'd2-v2', D4: 'd4-v1' },
+    } as CAPADetail });
+    await waitFor(() => expect(result.current.stepDirty(2)).toBe(false));
+
+    act(() => result.current.saveD2());
+    expect(onUpdateStep).toHaveBeenLastCalledWith(1, expect.objectContaining({ base_version: 'd2-v2' }));
+  });
+
+  it('儲存被拒（已被他人修改）後改用最新指紋，再存一次即可', async () => {
+    const { result, onUpdateStep } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+    act(() => result.current.setD2What('甲的描述'));
+    onUpdateStep.mockRejectedValueOnce(conflict('d2-v9'));
+
+    await act(async () => { result.current.saveD2(); });
+    act(() => result.current.saveD2());
+
+    expect(onUpdateStep).toHaveBeenLastCalledWith(1, expect.objectContaining({
+      D2_what: '甲的描述', base_version: 'd2-v9',
+    }));
   });
 
   it('步驟完成狀態以後端的數字鍵判斷', async () => {

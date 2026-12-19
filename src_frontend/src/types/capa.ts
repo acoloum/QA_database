@@ -33,6 +33,8 @@ export interface CAPALinkedComplaint {
 export interface CAPADetail {
     id: number;
     no: string;
+    /** 各分頁（D0–D7、basics）的內容指紋；儲存時帶回，分頁已被他人修改會被拒絕（409） */
+    section_versions?: Record<string, string>;
     source_type: string;
     source_id: number;
     source_info: Record<string, string | null>;

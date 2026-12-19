@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import toast from 'react-hot-toast';
 import { downloadResponseBlob } from '../utils/downloadFile';
+import { ApiError } from '../services/apiError';
 import type { CAPADetail, CAPAHistoryEntry, CAPAListItem, CAPASimilarItem, PaginatedResponse } from '../types';
 import { capaKeys, complaintKeys, ncmrKeys } from './queryKeys';
 
@@ -125,15 +126,23 @@ export const useUpdateCapaStep = () => {
             const res = await api.patch<CAPADetail>(`/capas/${id}/step`, data);
             return res.data;
         },
-        onSuccess: (_data, vars) => {
+        onSuccess: (data, vars) => {
             toast.success('儲存成功');
+            // 先用回傳的明細更新快取：各分頁的內容指紋立即換新，接著再存別的分頁不會被自己擋下
+            qc.setQueryData(capaKeys.detail(vars.id), data);
             qc.invalidateQueries({ queryKey: capaKeys.detail(vars.id) });
             qc.invalidateQueries({ queryKey: capaKeys.root });
             // D6 驗證通過 / D7 任務變動會影響 D8 結案條件，須一併重新查詢
             qc.invalidateQueries({ queryKey: capaKeys.closeGate(vars.id) });
             qc.invalidateQueries({ queryKey: capaKeys.d6Gate(vars.id) });
         },
-        onError: (err: Error) => {
+        onError: (err: Error, vars) => {
+            if (err instanceof ApiError && err.code === 'CONFLICT') {
+                // 分頁已被他人修改：重新載入最新內容（未儲存的修改由草稿保留），訊息多停留一會
+                toast.error(err.message, { duration: 8000 });
+                qc.invalidateQueries({ queryKey: capaKeys.detail(vars.id) });
+                return;
+            }
             toast.error(`儲存失敗：${err.message}`);
         },
     });

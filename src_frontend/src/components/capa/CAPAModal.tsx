@@ -67,7 +67,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         capa,
         capaId,
         isClosed,
-        onUpdateStep: (id, data) => updateStep.mutate({ id, data }),
+        onUpdateStep: (id, data) => updateStep.mutateAsync({ id, data }),
         onCloseCapa: data => closeMut.mutate(data, { onSuccess: () => setShowCloseConfirm(false) }),
     });
     const {
