@@ -31,7 +31,6 @@ def _capa(**overrides):
         'D6_verified': True,
         'D7_actions': [],
         'D8_confirmation': '確認有效',
-        'D8_recognition': '表揚',
     }
     data.update(overrides)
     return data

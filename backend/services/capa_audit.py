@@ -48,7 +48,6 @@ STEP_AUDIT_FIELDS: Dict[str, Tuple[str, str]] = {
     'D7_actions':          ('d7_actions',          'D7 橫展項目'),
     'D7_not_required':     ('d7_not_required',     'D7 無需橫展'),
     'D8_confirmation':     ('d8_confirmation',     'D8 效果確認'),
-    'D8_recognition':      ('d8_recognition',      'D8 團隊表揚'),
 }
 
 ACTION_LABELS = {

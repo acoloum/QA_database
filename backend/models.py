@@ -3306,8 +3306,7 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
 
     # --- D8 結案 ---
     d8_close_date   = db.Column('D8_結案日期',   db.Date, nullable=True)
-    d8_confirmation = db.Column('D8_結案確認',   db.Text, nullable=True)
-    d8_recognition  = db.Column('D8_團隊表揚',   db.Text, nullable=True)
+    d8_confirmation = db.Column('D8_結案確認',   db.Text, nullable=True)   # 畫面標示為「效果確認」
 
     # --- 時間戳 ---
     created_at = db.Column('建立時間', db.DateTime, default=utc_now)

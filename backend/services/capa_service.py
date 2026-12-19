@@ -500,7 +500,6 @@ class CAPAService:
 
             # D8
             _setif(ca, 'd8_confirmation', data, 'D8_confirmation')
-            _setif(ca, 'd8_recognition',  data, 'D8_recognition')
 
             old_fields, new_fields = changed_fields(before, ca)
             if new_fields:
@@ -610,7 +609,6 @@ class CAPAService:
     def close(
         capa_id: int,
         confirmation: str,
-        recognition: Optional[str] = None,
         *,
         actor_id: Optional[int],
     ) -> Dict[str, Any]:
@@ -661,7 +659,6 @@ class CAPAService:
 
             ca.status = '已結案'
             ca.d8_confirmation = confirmation
-            ca.d8_recognition = recognition
             ca.d8_close_date = date.today()
             ca.closed_at = datetime.now(timezone.utc)
 
@@ -1174,7 +1171,6 @@ class CAPAService:
             # D8
             'D8_close_date':   ca.d8_close_date.isoformat() if ca.d8_close_date else None,
             'D8_confirmation': ca.d8_confirmation,
-            'D8_recognition':  ca.d8_recognition,
             # 時間戳
             'created_at': ca.created_at.isoformat() if ca.created_at else None,
             'closed_at':  ca.closed_at.isoformat() if ca.closed_at else None,

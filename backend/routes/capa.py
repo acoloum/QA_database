@@ -114,7 +114,7 @@ def update_step(current_user, capa_id: int):
       "D5_action": "...", "D5_planned_date": "2025-05-15", "D5_verify_plan": "...",
       "D6_implement_date": "2025-05-20", "D6_result": "...", "D6_verified": true,
       "D7_actions": [{"type": "pfmea", "checked": true, "assignee_id": 5, "due_date": "2025-06-01"}],
-      "D8_confirmation": "...", "D8_recognition": "..."
+      "D8_confirmation": "..."
     }
     """
     data = request.get_json() or {}
@@ -170,8 +170,7 @@ def close_capa(current_user, capa_id: int):
 
     Body:
     {
-      "D8_confirmation": "效果確認（必填：追蹤期間／批數、結果、是否再發生）",
-      "D8_recognition": "團隊表揚內容（選填；畫面已不提供，僅為相容保留）"
+      "D8_confirmation": "效果確認（必填：追蹤期間／批數、結果、是否再發生）"
     }
     """
     data = request.get_json() or {}
@@ -182,7 +181,6 @@ def close_capa(current_user, capa_id: int):
         result = CAPAService.close(
             capa_id      = capa_id,
             confirmation = confirmation,
-            recognition  = data.get('D8_recognition'),
             actor_id     = current_user.id,
         )
         return jsonify(result), 200

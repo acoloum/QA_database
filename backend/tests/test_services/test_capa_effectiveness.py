@@ -55,7 +55,7 @@ def test_close_rejects_template_only(client, db_session, admin, capa):
 def test_service_close_also_rejects_template_only(app, db_session, capa):
     with pytest.raises(ValueError, match='效果確認'):
         CAPAService.close(capa_id=capa.id, confirmation=EFFECTIVENESS_TEMPLATE,
-                          recognition=None, actor_id=None)
+                          actor_id=None)
 
 
 def test_close_accepts_filled_template(client, db_session, admin, capa):
