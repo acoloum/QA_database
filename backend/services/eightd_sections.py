@@ -16,7 +16,7 @@ _D2_EXTRA_FIELDS = [
     ('Where（在哪裡）', 'D2_where'),
     ('When（何時）', 'D2_when'),
     ('Who（誰）', 'D2_who'),
-    ('Why（為何出現）', 'D2_why'),
+    ('Why（為何是問題）', 'D2_why'),
     ('How（如何發現）', 'D2_how'),
 ]
 
@@ -89,7 +89,11 @@ def _d2(capa, simple) -> ReportSection:
         rows = [('問題描述', _v(capa, 'D2_what')), ('數量', _v(capa, 'D2_how_many'))]
         rows += [(label, _v(capa, key)) for label, key in _D2_EXTRA_FIELDS if _v(capa, key)]
         return ReportSection('D2 問題描述', 'Problem Description', rows)
-    rows = [('What（是什麼）', _v(capa, 'D2_what'))]
+    # What 與 D0 症狀相同或留空時不重複印出
+    what, symptom = _v(capa, 'D2_what').strip(), _v(capa, 'D0_symptom').strip()
+    if symptom and what in ('', symptom):
+        what = '同 D0 症狀描述'
+    rows = [('What（是什麼）', what)]
     rows += [(label, _v(capa, key)) for label, key in _D2_EXTRA_FIELDS]
     rows.append(('How Many（數量）', _v(capa, 'D2_how_many')))
     return ReportSection('D2 問題描述 5W2H', 'Problem Description', rows)

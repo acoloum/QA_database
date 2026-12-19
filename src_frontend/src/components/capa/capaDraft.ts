@@ -71,7 +71,8 @@ export const createCapaDraft = (capa: CAPADetail): CapaDraftState => {
         d1Champion: capa.D1_champion_id ?? '',
         d1Leader: capa.D1_leader_id ?? '',
         d1Members: capa.D1_members ?? [],
-        d2What: capa.D2_what ?? ((sourceInfo.defect as string) ?? ''),
+        // 有 D0 分頁時來源描述已在 D0 症狀，What 不再重複帶入（留空即沿用 D0 症狀）
+        d2What: capa.D2_what ?? (steps.includes(0) ? '' : ((sourceInfo.defect as string) ?? '')),
         d2Where: capa.D2_where ?? (isNcmr ? ((sourceInfo.source as string) ?? '') : ''),
         d2When: capa.D2_when ?? '',
         d2Who: capa.D2_who ?? (isNcmr ? ((sourceInfo.vendor as string) ?? '') : ''),

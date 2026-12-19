@@ -135,3 +135,20 @@ def test_simplified_report_keeps_single_cause_and_action():
     assert '流出原因' not in sections['D4 根本原因分析']
     assert sections['D5 永久對策']['永久對策內容'] == '縮短換刀週期'
     assert '永久對策（流出原因）' not in sections['D5 永久對策']
+
+
+def test_full_8d_report_does_not_repeat_symptom_in_d2_what():
+    for what in ('外徑超差', '', None):
+        capa = _capa(rigor='完整8D', D0_symptom='外徑超差', D2_what=what)
+        d2 = dict(next(s.rows for s in build_d_sections(capa) if s.title.startswith('D2')))
+        assert d2['What（是什麼）'] == '同 D0 症狀描述'
+
+    capa = _capa(rigor='完整8D', D0_symptom='外徑超差', D2_what='外徑 Ø25.3，規格 Ø25±0.1')
+    d2 = dict(next(s.rows for s in build_d_sections(capa) if s.title.startswith('D2')))
+    assert d2['What（是什麼）'] == '外徑 Ø25.3，規格 Ø25±0.1'
+
+
+def test_d2_why_label_means_why_it_is_a_problem():
+    capa = _capa(rigor='完整8D', D2_why='違反圖面公差')
+    d2 = dict(next(s.rows for s in build_d_sections(capa) if s.title.startswith('D2')))
+    assert d2['Why（為何是問題）'] == '違反圖面公差'

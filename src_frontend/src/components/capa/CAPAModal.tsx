@@ -203,6 +203,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                     {prefillNotice(2)}
                                     <D2Pane
                                         what={d2What} setWhat={setD2What}
+                                        symptom={d0Symptom}
                                         where={d2Where} setWhere={setD2Where}
                                         when={d2When} setWhen={setD2When}
                                         who={d2Who} setWho={setD2Who}

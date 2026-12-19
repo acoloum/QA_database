@@ -440,11 +440,12 @@ def test_prefilled_d0_d2_count_as_done_only_after_user_saves(app, db_session):
     db_session.commit()
 
     created = CAPAService.create_from_source('ncmr', ncmr.id, severity='Major')
-    assert created['D2_what'] == '外徑超差'          # 仍會預填
+    assert created['D0_symptom'] == '外徑超差'
+    assert created['D2_who'] == '測試廠商'           # 其餘 5W2H 仍會預填
     status = created['progress']['step_status']
     assert status['0'] is False and status['2'] is False
 
-    result = CAPAService.update_step(created['id'], {'step': 'D2', 'D2_what': '外徑超差'})
+    result = CAPAService.update_step(created['id'], {'step': 'D2', 'D2_where': '進料'})
     assert result['progress']['step_status']['2'] is True
     assert result['progress']['step_status']['0'] is False
 
@@ -521,3 +522,34 @@ def test_d0_emergency_action_is_saved(app, db_session):
     result = CAPAService.update_step(capa.id, {'step': 'D0', 'D0_emergency_action': '通知客戶並停止出貨'})
 
     assert result['D0_emergency_action'] == '通知客戶並停止出貨'
+
+
+# ── D0 症狀與 D2 What 去重 ────────────────────────────────────────────
+
+def test_full_8d_does_not_duplicate_symptom_into_d2_what(app, db_session):
+    """完整 8D 的來源描述只帶入 D0 症狀；D2 What 留空時沿用 D0 症狀即算完成。"""
+    ncmr = NCMR(ncmr_number='NCMR-DEDUP', source='進料', description='外徑超差',
+                vendor='測試廠商', quantity=10, defect_quantity=2, status='待處理')
+    db_session.add(ncmr)
+    db_session.commit()
+
+    created = CAPAService.create_from_source('ncmr', ncmr.id, severity='Major')
+
+    assert created['D0_symptom'] == '外徑超差'
+    assert created['D2_what'] is None
+    result = CAPAService.update_step(created['id'], {'step': 'D2'})
+    assert result['progress']['step_status']['2'] is True
+
+
+def test_simplified_still_prefills_d2_what_and_requires_it(app, db_session):
+    """簡化流程沒有 D0 分頁，問題描述仍由 D2 What 承載。"""
+    ncmr = NCMR(ncmr_number='NCMR-DEDUP-5D', source='進料', description='刮傷',
+                vendor='測試廠商', quantity=10, defect_quantity=1, status='待處理')
+    db_session.add(ncmr)
+    db_session.commit()
+
+    created = CAPAService.create_from_source('ncmr', ncmr.id, severity='Minor')
+    assert created['D2_what'] == '刮傷'
+
+    result = CAPAService.update_step(created['id'], {'step': 'D2', 'D2_what': ''})
+    assert result['progress']['step_status']['2'] is False

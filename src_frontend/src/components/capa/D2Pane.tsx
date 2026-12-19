@@ -19,6 +19,8 @@ export interface D2PaneProps {
     setHow: (v: string) => void;
     howMany: string;
     setHowMany: (v: string) => void;
+    /** D0 症狀描述：完整 8D 作為 What 的參考，可一鍵帶入 */
+    symptom?: string;
     /** 簡化流程只顯示問題描述與數量，其餘 5W2H 收合 */
     simplified?: boolean;
     readonly?: boolean;
@@ -57,21 +59,33 @@ const D2Pane = ({
     setHow,
     howMany,
     setHowMany,
+    symptom = '',
     simplified,
     readonly,
     capaId,
     onSave,
     saving,
 }: D2PaneProps) => {
+    const hasSymptom = symptom.trim() !== '';
     const fields = [
-        { id: 'capa-d2-what', label: 'What（是什麼）', value: what, set: setWhat },
+        {
+            id: 'capa-d2-what', label: 'What（是什麼）', value: what, set: setWhat,
+            placeholder: !simplified && hasSymptom
+                ? '留空即沿用 D0 症狀；可補充產品、規格、實測值、批號等具體描述'
+                : undefined,
+        },
         { id: 'capa-d2-where', label: 'Where（在哪裡）', value: where, set: setWhere },
         { id: 'capa-d2-when', label: 'When（何時）', value: when, set: setWhen },
         { id: 'capa-d2-who', label: 'Who（誰）', value: who, set: setWho },
-        { id: 'capa-d2-why', label: 'Why（為何出現）', value: why, set: setWhy },
+        {
+            id: 'capa-d2-why', label: 'Why（為何是問題）', value: why, set: setWhy,
+            placeholder: '違反哪項規格或客戶要求（原因分析請填 D4）',
+        },
         { id: 'capa-d2-how', label: 'How（如何發現）', value: how, set: setHow },
         { id: 'capa-d2-how-many', label: 'How Many（數量）', value: howMany, set: setHowMany },
     ];
+    // What 尚未填寫時可帶入 D0 症狀再修改
+    const canUseSymptom = !readonly && hasSymptom && what.trim() === '';
     const [showExtra, setShowExtra] = useState(false);
 
     // 簡化流程：What 改稱「問題描述」、How Many 改稱「數量」，其餘欄位收合
@@ -87,18 +101,32 @@ const D2Pane = ({
 
     return (
         <div>
+            {!simplified && hasSymptom && (
+                <div className="border rounded bg-light px-3 py-2 mb-3 small">
+                    <span className="text-muted me-2">D0 症狀描述</span>
+                    <span style={{ whiteSpace: 'pre-wrap' }}>{symptom}</span>
+                </div>
+            )}
             <Row className="g-3 mb-3">
                 {visibleFields.map(f => (
                     <Col md={6} key={f.label}>
                         <Form.Group controlId={f.id}>
                             <Form.Label className="fw-semibold small">{f.label}</Form.Label>
+                            {f.id === 'capa-d2-what' && canUseSymptom && (
+                                <Button
+                                    variant="link" size="sm" className="py-0 ms-2 align-baseline"
+                                    onClick={() => setWhat(symptom)}
+                                >
+                                    帶入 D0 症狀
+                                </Button>
+                            )}
                             <Form.Control
                                 as="textarea"
                                 rows={2}
                                 value={f.value}
                                 onChange={e => f.set(e.target.value)}
                                 disabled={readonly}
-                                placeholder={f.label}
+                                placeholder={f.placeholder ?? f.label}
                             />
                         </Form.Group>
                     </Col>

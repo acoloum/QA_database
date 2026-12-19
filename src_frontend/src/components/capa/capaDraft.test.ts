@@ -35,7 +35,7 @@ describe('createCapaDraft', () => {
     });
 
     expect(draft.d0Symptom).toBe('客訴尺寸異常');
-    expect(draft.d2What).toBe('外徑NG');
+    expect(draft.d2What).toBe('');   // 完整 8D：來源描述已在 D0 症狀，不重複帶入 What
     expect(draft.d2Where).toBe('進料');
     expect(draft.d2Who).toBe('測試供應商');
     expect(draft.d2How).toBe('超出上限');
@@ -51,5 +51,11 @@ describe('createCapaDraft', () => {
 
     expect(draft.d0Rigor).toBe('簡化5D');
     expect(draft.activeTab).toBe('d2');
+  });
+
+  it('簡化流程沒有 D0 分頁，問題描述仍從來源帶入', () => {
+    const draft = createCapaDraft({ ...baseCapa, rigor: '簡化5D', D2_what: null });
+
+    expect(draft.d2What).toBe('外徑NG');
   });
 });

@@ -97,6 +97,9 @@ class CAPAService:
 
         # 預設嚴格度
         rigor = SEVERITY_RIGOR_MAP.get(severity, '完整8D')
+        # 有 D0 分頁的流程，來源描述只帶入 D0 症狀；D2 What 留給使用者細化，避免同一段文字填兩次
+        if 0 in rigor_steps(rigor):
+            d2_what = None
 
         ca = CorrectiveAction(
             eight_d_number = CAPAService._gen_8d_number(),
@@ -746,7 +749,9 @@ class CAPAService:
         completed = []
         if confirmed('D0') and (ca.d0_symptom or ca.d0_severity): completed.append(0)
         if ca.d1_leader_id:                    completed.append(1)
-        if confirmed('D2') and (ca.d2_what or ca.d2): completed.append(2)
+        # 有 D0 分頁時 D2 What 可留空，沿用 D0 症狀描述
+        has_what = ca.d2_what or ca.d2 or (0 in steps and ca.d0_symptom)
+        if confirmed('D2') and has_what:      completed.append(2)
         if ca.d3_action or ca.d3 or ca.d3_not_required: completed.append(3)
         if (ca.d4_root_cause or ca.d4 or d4_tool_filled) and (not needs_escape or ca.d4_escape_cause):
             completed.append(4)
