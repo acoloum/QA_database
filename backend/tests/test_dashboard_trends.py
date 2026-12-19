@@ -275,3 +275,26 @@ def test_dashboard_stats_ignores_null_dates(db_session):
 
     assert stats['shipping']['current'] == 1
     assert stats['shipping']['ng_count'] == 0
+
+
+def test_dashboard_pending_capa_counts_only_in_progress(client, db_session):
+    """CAPA 只有「進行中」「已結案」兩種狀態，待辦計數與清單只算進行中、排除已刪除。"""
+    db_session.add_all([
+        CorrectiveAction(eight_d_number='CAPA-OPEN-1', status='進行中'),
+        CorrectiveAction(eight_d_number='CAPA-DONE-1', status='已結案'),
+    ])
+    deleted = CorrectiveAction(eight_d_number='CAPA-DEL-1', status='進行中')
+    db_session.add(deleted)
+    db_session.flush()
+    deleted.soft_delete()
+    db_session.commit()
+
+    resp = client.get(
+        '/api/dashboard/stats?start=2026-08-01&end=2026-08-31',
+        headers=_make_headers(db_session),
+    )
+
+    assert resp.status_code == 200
+    assert resp.get_json()['stats']['capa']['pending'] == 1
+    todo_ids = [t['id'] for t in DashboardService.get_todos() if t['type'] == 'capa']
+    assert todo_ids == ['CAPA-OPEN-1']

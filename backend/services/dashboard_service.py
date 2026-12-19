@@ -58,7 +58,7 @@ class DashboardService:
         def count_pending_capa():
             return CorrectiveAction.active_query().filter(
                 CorrectiveAction.eight_d_number != None,
-                CorrectiveAction.status.in_(['待處理', '進行中'])
+                CorrectiveAction.status == '進行中'
             ).count()
 
         def count_pending_rework():
@@ -282,7 +282,7 @@ class DashboardService:
 
         pending_capas = CorrectiveAction.active_query().filter(
             CorrectiveAction.eight_d_number.isnot(None),
-            CorrectiveAction.status.in_(['待處理', '進行中']),
+            CorrectiveAction.status == '進行中',
         ).order_by(CorrectiveAction.created_at.desc()).limit(5).all()
         for c in pending_capas:
             todos.append({
