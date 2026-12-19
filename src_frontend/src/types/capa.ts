@@ -88,6 +88,26 @@ export interface CAPADetail {
     reopen_history?: CAPAReopenRecord[];
 }
 
+/** 異動歷程的單一欄位變更（值已轉為顯示文字，空值為空字串） */
+export interface CAPAHistoryChange {
+    field: string;
+    label: string;
+    old: string;
+    new: string;
+}
+
+/** CAPA 異動歷程（新到舊） */
+export interface CAPAHistoryEntry {
+    id: number;
+    at: string | null;
+    user: string | null;
+    action: string;
+    action_label: string;
+    step: string | null;
+    changes: CAPAHistoryChange[];
+    note: string | null;
+}
+
 /** 重新開啟紀錄（新到舊） */
 export interface CAPAReopenRecord {
     reopened_at: string | null;

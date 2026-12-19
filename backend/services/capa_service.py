@@ -10,6 +10,7 @@ from ..models import AuditLog, CorrectiveAction, NCMR, CustomerComplaint, Inspec
 from ..utils import generate_number, ilike_contains, validate_status_transition
 from .task_service import TaskService
 from .audit_service import AuditService
+from .capa_audit import changed_fields, step_snapshot
 from .list_export import build_list_workbook, ensure_export_size
 
 # 嚴重度 → 嚴格度預設映射（可 override）
@@ -379,13 +380,17 @@ class CAPAService:
 
     # ── 更新各 D 步驟 ────────────────────────────────────────
     @staticmethod
-    def update_step(capa_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
-        """更新任意 D 步驟欄位（不觸發 gate，gate 由 close 路由處理）"""
+    def update_step(
+        capa_id: int, data: Dict[str, Any], *, actor_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """更新任意 D 步驟欄位（不觸發 gate，gate 由 close 路由處理）。
+        有欄位變動時寫入稽核紀錄（只記變動欄位的改前／改後）。"""
         ca = CorrectiveAction.active_query().filter_by(id=capa_id).first()
         if not ca:
             raise ValueError('CAPA 不存在')
         if ca.status == '已結案':
             raise ValueError('已結案的 CAPA 不可修改')
+        before = step_snapshot(ca)
 
         # 狀態轉移驗證
         new_status = data.get('status') or data.get('狀態')
@@ -485,6 +490,16 @@ class CAPAService:
             _setif(ca, 'd8_confirmation', data, 'D8_confirmation')
             _setif(ca, 'd8_recognition',  data, 'D8_recognition')
 
+            old_fields, new_fields = changed_fields(before, ca)
+            if new_fields:
+                AuditService.record(
+                    actor_id=actor_id,
+                    action='update',
+                    module='CAPA',
+                    record_id=ca.id,
+                    old_value={'step': step, 'fields': old_fields},
+                    new_value={'step': step, 'fields': new_fields},
+                )
             db.session.commit()
         except Exception:
             db.session.rollback()

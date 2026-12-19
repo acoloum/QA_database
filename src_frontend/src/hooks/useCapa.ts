@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import toast from 'react-hot-toast';
 import { downloadResponseBlob } from '../utils/downloadFile';
-import type { CAPADetail, CAPAListItem, PaginatedResponse } from '../types';
+import type { CAPADetail, CAPAHistoryEntry, CAPAListItem, PaginatedResponse } from '../types';
 import { capaKeys, complaintKeys, ncmrKeys } from './queryKeys';
 
 export interface CapaListParams {
@@ -43,6 +43,18 @@ export const useCapaDetail = (id: number | null) => {
         },
         enabled: !!id,
         staleTime: 60 * 1000,
+    });
+};
+
+// ── 異動歷程 ─────────────────────────────────────────────────
+export const useCapaHistory = (id: number | null, enabled: boolean) => {
+    return useQuery({
+        queryKey: capaKeys.history(id),
+        queryFn: async () => {
+            const res = await api.get<CAPAHistoryEntry[]>(`/capas/${id}/history`);
+            return res.data;
+        },
+        enabled: enabled && !!id,
     });
 };
 

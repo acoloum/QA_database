@@ -28,6 +28,7 @@ import SourceInfoBanner from './SourceInfoBanner';
 import SimplifiedBasicsBar from './SimplifiedBasicsBar';
 import ReopenCapaDialog from './ReopenCapaDialog';
 import ReopenHistory from './ReopenHistory';
+import CapaHistoryDialog from './CapaHistoryDialog';
 import PermissionAction from '../PermissionAction';
 import { useCapaDraft } from './useCapaDraft';
 import { useAuth } from '../../context/useAuth';
@@ -51,6 +52,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
     const closeMut    = useCloseCapa();
     const reopenMut   = useReopenCapa();
     const [showReopen, setShowReopen] = useState(false);
+    const [showHistory, setShowHistory] = useState(false);
 
     // 唯讀模式（已結案）
     const isClosed = capa?.status === '已結案';
@@ -341,6 +343,12 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                     )}
                 </div>
                 <div className="d-flex gap-2">
+                    {capa && !isLoading && (
+                        <Button variant="outline-secondary" size="sm" onClick={() => setShowHistory(true)}>
+                            <i className="bi bi-clock-history me-1" />
+                            異動紀錄
+                        </Button>
+                    )}
                     {capa && !isLoading && isClosed && (
                         <PermissionAction permission="capa.close" reasonDisplay="tooltip">
                             <Button variant="outline-warning" size="sm" onClick={() => setShowReopen(true)}>
@@ -384,6 +392,14 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                     <Button variant="secondary" onClick={handleHide}>關閉</Button>
                 </div>
             </Modal.Footer>
+            {capa && (
+                <CapaHistoryDialog
+                    show={showHistory}
+                    capaId={capa.id}
+                    capaNo={capa.no}
+                    onHide={() => setShowHistory(false)}
+                />
+            )}
             {capa && (
                 <ReopenCapaDialog
                     show={showReopen}

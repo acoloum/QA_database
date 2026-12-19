@@ -1,15 +1,7 @@
 import { Alert } from 'react-bootstrap';
 
 import type { CAPAReopenRecord } from '../../types';
-
-/** 重新開啟時間只顯示到分鐘（本地時間） */
-const formatTime = (iso: string | null) => {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return iso;
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+import { formatDateTime as formatTime } from './capaTime';
 
 /** 曾經重新開啟過的 CAPA，列出每次的時間、人員、原因與原結案日，讓後續處理的人知道為何重開。 */
 const ReopenHistory = ({ history }: { history: CAPAReopenRecord[] }) => {

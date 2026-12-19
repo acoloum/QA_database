@@ -1,5 +1,6 @@
 """CAPA 路由 — D0-D8 8D 流程 CRUD、步驟更新、Gate 檢查、結案"""
 from flask import Blueprint, jsonify, request, send_file
+from ..services import capa_audit
 from ..services.capa_service import CAPAService
 from ..services.list_export import XLSX_MIMETYPE, export_filename
 from ..services.task_service import TaskService
@@ -118,10 +119,21 @@ def update_step(current_user, capa_id: int):
     """
     data = request.get_json() or {}
     try:
-        result = CAPAService.update_step(capa_id, data)
+        result = CAPAService.update_step(capa_id, data, actor_id=current_user.id)
         return jsonify(result), 200
     except ValueError as e:
         return api_error(str(e), 400, code="VALIDATION_ERROR")
+
+
+# ── 異動歷程 ─────────────────────────────────────────────────
+@capa_bp.route('/api/capas/<int:capa_id>/history', methods=['GET'])
+@auth_required
+@require_permission('capa.view')
+def capa_history(current_user, capa_id: int):
+    """GET /api/capas/<id>/history — 步驟修改、結案、重新開啟等異動紀錄（新到舊，最多 200 筆）"""
+    if not CAPAService.get_detail(capa_id):
+        return api_error('CAPA 不存在', 404, code="NOT_FOUND")
+    return jsonify(capa_audit.capa_history(capa_id)), 200
 
 
 # ── D6 Gate 檢查 ─────────────────────────────────────────────
