@@ -3,7 +3,7 @@ import api from '../services/api';
 import toast from 'react-hot-toast';
 import { downloadResponseBlob } from '../utils/downloadFile';
 import type { CAPADetail, CAPAListItem, PaginatedResponse } from '../types';
-import { capaKeys, ncmrKeys } from './queryKeys';
+import { capaKeys, complaintKeys, ncmrKeys } from './queryKeys';
 
 export interface CapaListParams {
     source_type?: string;
@@ -120,6 +120,31 @@ export const useCloseCapa = () => {
         },
         onError: (err: Error) => {
             toast.error(`結案失敗：${err.message}`);
+        },
+    });
+};
+
+// ── 重新開啟（已結案 → 進行中）────────────────────────────────
+export const useReopenCapa = () => {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, reason }: { id: number; reason: string }) => {
+            const res = await api.post<CAPADetail>(`/capas/${id}/reopen`, { reason });
+            return res.data;
+        },
+        onSuccess: (_data, vars) => {
+            toast.success('CAPA 已重新開啟');
+            qc.invalidateQueries({ queryKey: capaKeys.detail(vars.id) });
+            qc.invalidateQueries({ queryKey: capaKeys.root });
+            qc.invalidateQueries({ queryKey: capaKeys.overdue });
+            // 來源 NCMR／客訴的狀態會一起退回
+            qc.invalidateQueries({ queryKey: ncmrKeys.root });
+            qc.invalidateQueries({ queryKey: ncmrKeys.detailRoot });
+            qc.invalidateQueries({ queryKey: complaintKeys.root });
+            qc.invalidateQueries({ queryKey: complaintKeys.detailRoot });
+        },
+        onError: (err: Error) => {
+            toast.error(`重新開啟失敗：${err.message}`);
         },
     });
 };

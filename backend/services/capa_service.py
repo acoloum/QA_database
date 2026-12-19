@@ -5,7 +5,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import joinedload
 from ..extensions import db
 from ..errors import APIError, NotFoundError
-from ..models import CorrectiveAction, NCMR, CustomerComplaint, Inspector, ActionTask
+from ..models import AuditLog, CorrectiveAction, NCMR, CustomerComplaint, Inspector, ActionTask
 from ..utils import generate_number, validate_status_transition
 from .task_service import TaskService
 from .audit_service import AuditService
@@ -32,6 +32,8 @@ STEP_KEYS = {f'D{n}' for n in range(9)}
 # D6 暫時對策處置
 ICA_STATUSES = ('已解除', '持續保留')
 MAX_CONTAINMENT_ROWS = 20
+# 重新開啟原因上限
+REOPEN_REASON_MAX = 500
 
 
 def rigor_steps(rigor: Optional[str]) -> List[int]:
@@ -531,26 +533,7 @@ class CAPAService:
             if ca.status == '已結案':
                 raise APIError('此 CAPA 已結案', code='INVALID_STATE', status_code=409)
 
-            ncmr = None
-            complaint = None
-            if ca.ncmr_id:
-                ncmr = db.session.execute(
-                    db.select(NCMR)
-                    .where(NCMR.id == ca.ncmr_id, NCMR.deleted_at.is_(None))
-                    .with_for_update()
-                    .execution_options(populate_existing=True)
-                ).scalar_one_or_none()
-            elif ca.source_type == 'complaint' and ca.source_id:
-                complaint = db.session.execute(
-                    db.select(CustomerComplaint)
-                    .where(
-                        CustomerComplaint.id == ca.source_id,
-                        CustomerComplaint.deleted_at.is_(None),
-                    )
-                    .with_for_update()
-                    .execution_options(populate_existing=True)
-                ).scalar_one_or_none()
-            linked = CAPAService._lock_linked_complaints(ca, exclude=complaint)
+            ncmr, complaint, linked = CAPAService._lock_close_sources(ca)
             old_value = {
                 'capa': CAPAService._audit_snapshot(ca),
                 'source': CAPAService._source_audit_snapshot(ncmr or complaint),
@@ -618,6 +601,117 @@ class CAPAService:
             db.session.rollback()
             raise
 
+    @staticmethod
+    def _lock_close_sources(
+        ca: CorrectiveAction,
+    ) -> tuple[Optional[NCMR], Optional[CustomerComplaint], List[CustomerComplaint]]:
+        """鎖定結案／重新開啟時會連動狀態的來源單：(NCMR, 來源客訴, 其他關聯客訴)。"""
+        ncmr = None
+        complaint = None
+        if ca.ncmr_id:
+            ncmr = db.session.execute(
+                db.select(NCMR)
+                .where(NCMR.id == ca.ncmr_id, NCMR.deleted_at.is_(None))
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+        elif ca.source_type == 'complaint' and ca.source_id:
+            complaint = db.session.execute(
+                db.select(CustomerComplaint)
+                .where(
+                    CustomerComplaint.id == ca.source_id,
+                    CustomerComplaint.deleted_at.is_(None),
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+        linked = CAPAService._lock_linked_complaints(ca, exclude=complaint)
+        return ncmr, complaint, linked
+
+    # ── 重新開啟 ─────────────────────────────────────────────
+    @staticmethod
+    def reopen(capa_id: int, reason: str, *, actor_id: Optional[int]) -> Dict[str, Any]:
+        """已結案的 CAPA 重新開啟：清除 D8 結案資料，來源單回到處理中。
+
+        各步驟內容（含 D6 驗證）保留，由使用者視重開原因自行修正後再結案。"""
+        reason = (reason or '').strip()
+        if not reason:
+            raise ValueError('請填寫重新開啟原因')
+        if len(reason) > REOPEN_REASON_MAX:
+            raise ValueError(f'重新開啟原因不可超過 {REOPEN_REASON_MAX} 字')
+        try:
+            ca = db.session.execute(
+                db.select(CorrectiveAction)
+                .where(CorrectiveAction.id == capa_id, CorrectiveAction.deleted_at.is_(None))
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+            if not ca:
+                raise NotFoundError('CAPA 不存在')
+            if ca.status != '已結案':
+                raise APIError('只有已結案的 CAPA 可以重新開啟', code='INVALID_STATE', status_code=409)
+
+            ncmr, complaint, linked = CAPAService._lock_close_sources(ca)
+            old_value = {
+                'capa': CAPAService._audit_snapshot(ca),
+                'source': CAPAService._source_audit_snapshot(ncmr or complaint),
+                'linked_complaints': [CAPAService._source_audit_snapshot(c) for c in linked],
+                'd8_close_date': ca.d8_close_date,
+                'd8_confirmation': ca.d8_confirmation,
+            }
+
+            ca.status = '進行中'
+            ca.d8_confirmation = None
+            ca.d8_close_date = None
+            ca.closed_at = None
+
+            # 結案時由 CAPA 帶動的來源狀態一併退回；NCMR 已由使用者另行結案者不動
+            if ncmr and ncmr.status == '矯正完成':
+                ncmr.status = '矯正中'
+            for c in ([complaint] if complaint else []) + linked:
+                if c.status == '已結案':
+                    c.status = '處理中'
+
+            AuditService.record(
+                actor_id=actor_id,
+                action='reopen',
+                module='CAPA',
+                record_id=ca.id,
+                old_value=old_value,
+                new_value={
+                    'capa': CAPAService._audit_snapshot(ca),
+                    'source': CAPAService._source_audit_snapshot(ncmr or complaint),
+                    'linked_complaints': [CAPAService._source_audit_snapshot(c) for c in linked],
+                    'reason': reason,
+                },
+            )
+            result = CAPAService._to_dict(ca)
+            db.session.commit()
+            return result
+        except Exception:
+            db.session.rollback()
+            raise
+
+    @staticmethod
+    def _reopen_history(capa_id: int) -> List[Dict[str, Any]]:
+        """重新開啟紀錄（新到舊），供明細畫面顯示原因。"""
+        logs = (
+            AuditLog.query
+            .options(joinedload(AuditLog.user))
+            .filter_by(module='CAPA', action='reopen', record_id=capa_id)
+            .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+            .all()
+        )
+        return [
+            {
+                'reopened_at': log.created_at.isoformat() if log.created_at else None,
+                'user': log.user.username if log.user else None,
+                'reason': (log.new_value or {}).get('reason'),
+                'previous_close_date': (log.old_value or {}).get('d8_close_date'),
+            }
+            for log in logs
+        ]
+
     # ── 刪除 ─────────────────────────────────────────────────
     @staticmethod
     def delete(capa_id: int, *, actor_id: Optional[int]) -> bool:
@@ -630,6 +724,13 @@ class CAPAService:
             ).scalar_one_or_none()
             if not ca:
                 raise NotFoundError('CAPA 不存在')
+            # 已結案的單據是品質紀錄；刪除還會讓來源 NCMR／客訴退回「待處理」，一律擋下
+            if ca.status == '已結案':
+                raise APIError(
+                    '已結案的 CAPA 不可刪除；如需修改請先重新開啟',
+                    code='INVALID_STATE',
+                    status_code=409,
+                )
             complaint = None
             ncmr = None
         # 若來源為客訴，將客訴狀態回退為待處理並清空 related_capa_id
@@ -976,6 +1077,7 @@ class CAPAService:
             # 時間戳
             'created_at': ca.created_at.isoformat() if ca.created_at else None,
             'closed_at':  ca.closed_at.isoformat() if ca.closed_at else None,
+            'reopen_history': CAPAService._reopen_history(ca.id),
         }
 
 

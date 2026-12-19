@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
     Modal, Button, Nav, Tab, Alert,
     Badge, ProgressBar, Spinner,
@@ -8,6 +9,7 @@ import {
     useUpdateCapaStep,
     useCapaCloseGate,
     useCloseCapa,
+    useReopenCapa,
     download8DReport,
     CAPA_SEVERITY_VARIANT,
     D_STEP_LABELS,
@@ -24,6 +26,9 @@ import D7Pane from './D7Pane';
 import D8Pane from './D8Pane';
 import SourceInfoBanner from './SourceInfoBanner';
 import SimplifiedBasicsBar from './SimplifiedBasicsBar';
+import ReopenCapaDialog from './ReopenCapaDialog';
+import ReopenHistory from './ReopenHistory';
+import PermissionAction from '../PermissionAction';
 import { useCapaDraft } from './useCapaDraft';
 import { useAuth } from '../../context/useAuth';
 
@@ -44,6 +49,8 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
     const updateStep  = useUpdateCapaStep();
     const closeGate   = useCapaCloseGate(capaId);
     const closeMut    = useCloseCapa();
+    const reopenMut   = useReopenCapa();
+    const [showReopen, setShowReopen] = useState(false);
 
     // 唯讀模式（已結案）
     const isClosed = capa?.status === '已結案';
@@ -133,6 +140,8 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                         {/* 來源資訊 */}
                         <SourceInfoBanner capa={capa} />
+
+                        <ReopenHistory history={capa.reopen_history ?? []} />
 
                         {/* 簡化流程沒有 D0／D1 分頁：以已儲存的嚴格度判斷，切回 8D 前仍可在此儲存 */}
                         {capa.rigor === '簡化5D' && (
@@ -331,6 +340,14 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                     )}
                 </div>
                 <div className="d-flex gap-2">
+                    {capa && !isLoading && isClosed && (
+                        <PermissionAction permission="capa.close" reasonDisplay="tooltip">
+                            <Button variant="outline-warning" size="sm" onClick={() => setShowReopen(true)}>
+                                <i className="bi bi-arrow-counterclockwise me-1" />
+                                重新開啟
+                            </Button>
+                        </PermissionAction>
+                    )}
                     {capa && !isLoading && (
                         <>
                             <Button
@@ -366,6 +383,18 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                     <Button variant="secondary" onClick={handleHide}>關閉</Button>
                 </div>
             </Modal.Footer>
+            {capa && (
+                <ReopenCapaDialog
+                    show={showReopen}
+                    capaNo={capa.no}
+                    submitting={reopenMut.isPending}
+                    onCancel={() => setShowReopen(false)}
+                    onConfirm={reason => reopenMut.mutate(
+                        { id: capa.id, reason },
+                        { onSuccess: () => setShowReopen(false) },
+                    )}
+                />
+            )}
         </Modal>
     );
 };

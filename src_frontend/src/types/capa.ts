@@ -85,6 +85,15 @@ export interface CAPADetail {
     D8_confirmation?: string | null;
     created_at?: string;
     closed_at?: string | null;
+    reopen_history?: CAPAReopenRecord[];
+}
+
+/** 重新開啟紀錄（新到舊） */
+export interface CAPAReopenRecord {
+    reopened_at: string | null;
+    user: string | null;
+    reason: string | null;
+    previous_close_date: string | null;
 }
 
 export interface CAPAListItem {

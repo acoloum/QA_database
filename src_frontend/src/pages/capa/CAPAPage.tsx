@@ -242,14 +242,24 @@ const CAPAPage = () => {
                                             >
                                                 處理
                                             </Button></PermissionAction>
-                                            <PermissionAction permission="capa.close" reasonDisplay="tooltip"><Button
-                                                variant="outline-danger"
-                                                size="sm"
-                                                onClick={() => handleDelete(item)}
-                                                disabled={deleteMutation.isPending}
-                                            >
-                                                刪除
-                                            </Button></PermissionAction>
+                                            {item.status === '已結案' ? (
+                                                // 已結案為品質紀錄不可刪；停用的按鈕不觸發滑鼠事件，說明掛在外層
+                                                <span className="d-inline-block" title="已結案的 CAPA 不可刪除；如需修改請先重新開啟">
+                                                    <Button variant="outline-danger" size="sm" disabled
+                                                        style={{ pointerEvents: 'none' }}>
+                                                        刪除
+                                                    </Button>
+                                                </span>
+                                            ) : (
+                                                <PermissionAction permission="capa.close" reasonDisplay="tooltip"><Button
+                                                    variant="outline-danger"
+                                                    size="sm"
+                                                    onClick={() => handleDelete(item)}
+                                                    disabled={deleteMutation.isPending}
+                                                >
+                                                    刪除
+                                                </Button></PermissionAction>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

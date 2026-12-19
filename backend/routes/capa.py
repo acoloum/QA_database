@@ -172,12 +172,38 @@ def close_capa(current_user, capa_id: int):
         return api_error(str(e), 400, code="VALIDATION_ERROR")
 
 
+# ── 重新開啟 ─────────────────────────────────────────────────
+@capa_bp.route('/api/capas/<int:capa_id>/reopen', methods=['POST'])
+@auth_required
+@require_permission('capa.close')
+def reopen_capa(current_user, capa_id: int):
+    """POST /api/capas/<id>/reopen — 已結案 CAPA 重新開啟（清除 D8，來源單回到處理中）
+
+    Body:
+    {
+      "reason": "重新開啟原因（必填，500 字內）"
+    }
+    """
+    data = request.get_json() or {}
+    try:
+        result = CAPAService.reopen(
+            capa_id,
+            data.get('reason') or '',
+            actor_id=current_user.id,
+        )
+        return jsonify(result), 200
+    except APIError as e:
+        return jsonify(e.to_dict()), e.status_code
+    except ValueError as e:
+        return api_error(str(e), 400, code="VALIDATION_ERROR")
+
+
 # ── 刪除 ─────────────────────────────────────────────────────
 @capa_bp.route('/api/capas/<int:capa_id>', methods=['DELETE'])
 @auth_required
 @require_permission('capa.close')
 def delete_capa(current_user, capa_id: int):
-    """DELETE /api/capas/<id> — 刪除 CAPA（同步刪除 pending 橫展任務）"""
+    """DELETE /api/capas/<id> — 刪除 CAPA（已結案不可刪；同步刪除 pending 橫展任務）"""
     try:
         CAPAService.delete(capa_id, actor_id=current_user.id)
         return jsonify({'message': '刪除成功'}), 200
