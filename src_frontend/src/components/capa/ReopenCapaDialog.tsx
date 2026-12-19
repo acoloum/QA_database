@@ -27,7 +27,7 @@ const ReopenCapaDialog = ({ show, capaNo, submitting, onCancel, onConfirm }: Reo
             <Modal.Body>
                 <Alert variant="warning" className="py-2 small">
                     <i className="bi bi-exclamation-triangle me-1" />
-                    重新開啟後會清除 D8 結案確認與結案日期，來源 NCMR（矯正完成）或客訴（已結案）會退回處理中。
+                    重新開啟後會清除 D8 效果確認與結案日期，來源 NCMR（矯正完成）或客訴（已結案）會退回處理中。
                     其他步驟內容保留，修正後需重新結案。
                 </Alert>
                 <Form.Group controlId="capa-reopen-reason">

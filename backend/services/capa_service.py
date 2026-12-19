@@ -58,6 +58,18 @@ D_STEP_LABELS = {
     6: 'D6 實施驗證', 7: 'D7 橫向展開', 8: 'D8 結案確認',
 }
 
+# D8 效果確認範本（與前端 capaEffectiveness.ts 一致）
+EFFECTIVENESS_TEMPLATE = '追蹤期間／批數：\n追蹤結果：\n是否再發生：'
+
+
+def effectiveness_filled(text: Optional[str]) -> bool:
+    """效果確認是否有實質內容：只帶入範本標題（每行冒號後皆空白）視為未填。"""
+    lines = [line.strip() for line in (text or '').splitlines() if line.strip()]
+    if not lines:
+        return False
+    return any(not (line.endswith('：') or line.endswith(':')) for line in lines)
+
+
 # D7 橫展類型對應任務 category
 D7_TYPE_CATEGORY = {
     'pfmea':           'pfmea',
@@ -625,6 +637,9 @@ class CAPAService:
             if not _d6_verification_passed(ca):
                 raise APIError('D6 驗證尚未通過，無法結案', code='CAPA_GATE_BLOCKED', status_code=409)
 
+            if not effectiveness_filled(confirmation):
+                raise ValueError('D8 效果確認為必填，請填寫追蹤期間、結果與是否再發生')
+
         # 步驟完成度 gate：所有步驟（依嚴格度）皆須完成，避免結案後進度未達 100%
             missing = CAPAService._missing_close_items(ca)
             if missing:
@@ -957,7 +972,7 @@ class CAPAService:
         if _d6_verification_passed(ca) and (not needs_escape or _ica_disposed(ca)):
             completed.append(6)
         if _any_d7_checked(ca.d7_actions) or ca.d7_not_required: completed.append(7)
-        if ca.d8_confirmation:                 completed.append(8)
+        if effectiveness_filled(ca.d8_confirmation): completed.append(8)
 
         done_steps = [s for s in steps if s in completed]
         pct = round(len(done_steps) / len(steps) * 100) if steps else 0

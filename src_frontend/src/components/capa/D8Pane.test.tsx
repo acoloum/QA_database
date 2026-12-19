@@ -6,6 +6,7 @@ vi.mock('../../context/useAuth', () => ({
 }));
 
 import D8Pane from './D8Pane';
+import { EFFECTIVENESS_TEMPLATE } from './capaEffectiveness';
 
 const noop = () => undefined;
 
@@ -74,14 +75,47 @@ describe('D8Pane', () => {
     expect(screen.getByText('此 CAPA 已於 2026-06-20 結案。')).toBeInTheDocument();
   });
 
-  it('只有結案確認聲明，不再有團隊表揚欄位', () => {
+  it('只有效果確認欄位，不再有團隊表揚欄位', () => {
     render(
       <D8Pane
         confirmation="" setConfirmation={noop} closeGateData={null} closeGateLoading={false}
         isClosed={false} onClose={noop} closing={false}
       />,
     );
-    expect(screen.getByLabelText(/結案確認聲明/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/效果確認/)).toBeInTheDocument();
     expect(screen.queryByLabelText('團隊表揚與心得')).not.toBeInTheDocument();
+  });
+
+  const openGate = { can_close: true, d6_passed: true, blocking_tasks: [], missing_steps: [] };
+
+  it('空白時可帶入範本，有內容時停用', () => {
+    const setConfirmation = vi.fn();
+    const { rerender } = render(
+      <D8Pane
+        confirmation="" setConfirmation={setConfirmation} closeGateData={openGate}
+        closeGateLoading={false} isClosed={false} onClose={noop} closing={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '帶入範本' }));
+    expect(setConfirmation).toHaveBeenCalledWith(EFFECTIVENESS_TEMPLATE);
+
+    rerender(
+      <D8Pane
+        confirmation="已追蹤" setConfirmation={setConfirmation} closeGateData={openGate}
+        closeGateLoading={false} isClosed={false} onClose={noop} closing={false}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '帶入範本' })).toBeDisabled();
+  });
+
+  it('只帶入範本未填內容時不可結案並提示', () => {
+    render(
+      <D8Pane
+        confirmation={EFFECTIVENESS_TEMPLATE} setConfirmation={noop} closeGateData={openGate}
+        closeGateLoading={false} isClosed={false} onClose={noop} closing={false}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '確認結案（不可逆）' })).toBeDisabled();
+    expect(screen.getByTestId('d8-effectiveness-hint')).toHaveTextContent('範本內容尚未填寫');
   });
 });

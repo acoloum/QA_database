@@ -47,7 +47,7 @@ STEP_AUDIT_FIELDS: Dict[str, Tuple[str, str]] = {
     'D6_ica_keep_reason':  ('d6_ica_keep_reason',  'D6 暫時對策保留原因'),
     'D7_actions':          ('d7_actions',          'D7 橫展項目'),
     'D7_not_required':     ('d7_not_required',     'D7 無需橫展'),
-    'D8_confirmation':     ('d8_confirmation',     'D8 結案確認聲明'),
+    'D8_confirmation':     ('d8_confirmation',     'D8 效果確認'),
     'D8_recognition':      ('d8_recognition',      'D8 團隊表揚'),
 }
 

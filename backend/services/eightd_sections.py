@@ -213,7 +213,7 @@ def _d7(capa, _simple) -> ReportSection:
 
 def _d8(capa, _simple) -> ReportSection:
     return ReportSection('D8 結案確認', 'Closure', [
-        ('結案確認聲明', _v(capa, 'D8_confirmation')),
+        ('效果確認', _v(capa, 'D8_confirmation')),
         ('結案日期', _v(capa, 'D8_close_date')),
     ])
 

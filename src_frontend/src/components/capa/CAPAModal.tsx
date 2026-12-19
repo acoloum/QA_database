@@ -3,14 +3,12 @@ import {
     Modal, Button, Nav, Tab, Alert,
     Badge, ProgressBar, Spinner,
 } from 'react-bootstrap';
-import toast from 'react-hot-toast';
 import {
     useCapaDetail,
     useUpdateCapaStep,
     useCapaCloseGate,
     useCloseCapa,
     useReopenCapa,
-    download8DReport,
     CAPA_SEVERITY_VARIANT,
     D_STEP_LABELS,
 } from '../../hooks/useCapa';
@@ -29,6 +27,7 @@ import SimplifiedBasicsBar from './SimplifiedBasicsBar';
 import ReopenCapaDialog from './ReopenCapaDialog';
 import ReopenHistory from './ReopenHistory';
 import CapaHistoryDialog from './CapaHistoryDialog';
+import ReportExportButtons from './ReportExportButtons';
 import PermissionAction from '../PermissionAction';
 import { useCapaDraft } from './useCapaDraft';
 import { useAuth } from '../../context/useAuth';
@@ -357,38 +356,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                             </Button>
                         </PermissionAction>
                     )}
-                    {capa && !isLoading && (
-                        <>
-                            <Button
-                                variant="outline-success"
-                                size="sm"
-                                onClick={async () => {
-                                    try {
-                                        await download8DReport(capa.id, 'excel');
-                                    } catch {
-                                        toast.error('Excel 匯出失敗');
-                                    }
-                                }}
-                            >
-                                <i className="bi bi-file-earmark-excel me-1" />
-                                匯出 Excel
-                            </Button>
-                            <Button
-                                variant="outline-danger"
-                                size="sm"
-                                onClick={async () => {
-                                    try {
-                                        await download8DReport(capa.id, 'pdf');
-                                    } catch {
-                                        toast.error('PDF 匯出失敗');
-                                    }
-                                }}
-                            >
-                                <i className="bi bi-file-earmark-pdf me-1" />
-                                匯出 PDF
-                            </Button>
-                        </>
-                    )}
+                    {capa && !isLoading && <ReportExportButtons capaId={capa.id} />}
                     <Button variant="secondary" onClick={handleHide}>關閉</Button>
                 </div>
             </Modal.Footer>

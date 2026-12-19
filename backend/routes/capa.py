@@ -1,7 +1,7 @@
 """CAPA 路由 — D0-D8 8D 流程 CRUD、步驟更新、Gate 檢查、結案"""
 from flask import Blueprint, jsonify, request, send_file
 from ..services import capa_audit
-from ..services.capa_service import CAPAService
+from ..services.capa_service import CAPAService, effectiveness_filled
 from ..services.list_export import XLSX_MIMETYPE, export_filename
 from ..services.task_service import TaskService
 from ..errors import APIError
@@ -170,14 +170,14 @@ def close_capa(current_user, capa_id: int):
 
     Body:
     {
-      "D8_confirmation": "結案確認聲明（必填）",
+      "D8_confirmation": "效果確認（必填：追蹤期間／批數、結果、是否再發生）",
       "D8_recognition": "團隊表揚內容（選填；畫面已不提供，僅為相容保留）"
     }
     """
     data = request.get_json() or {}
     confirmation = data.get('D8_confirmation') or ''
-    if not confirmation.strip():
-        return api_error('D8 結案確認聲明為必填', 400, code="VALIDATION_ERROR")
+    if not effectiveness_filled(confirmation):
+        return api_error('D8 效果確認為必填，請填寫追蹤期間、結果與是否再發生', 400, code="VALIDATION_ERROR")
     try:
         result = CAPAService.close(
             capa_id      = capa_id,
