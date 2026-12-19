@@ -1,6 +1,6 @@
 """CAPA 路由 — D0-D8 8D 流程 CRUD、步驟更新、Gate 檢查、結案"""
 from flask import Blueprint, jsonify, request, send_file
-from ..services import capa_audit
+from ..services import capa_audit, capa_similar
 from ..services.capa_service import CAPAService, effectiveness_filled
 from ..services.list_export import XLSX_MIMETYPE, export_filename
 from ..services.task_service import TaskService
@@ -134,6 +134,19 @@ def capa_history(current_user, capa_id: int):
     if not CAPAService.get_detail(capa_id):
         return api_error('CAPA 不存在', 404, code="NOT_FOUND")
     return jsonify(capa_audit.capa_history(capa_id)), 200
+
+
+# ── 同類問題 ─────────────────────────────────────────────────
+@capa_bp.route('/api/capas/<int:capa_id>/similar', methods=['GET'])
+@auth_required
+@require_permission('capa.view')
+def similar_capas(current_user, capa_id: int):
+    """GET /api/capas/<id>/similar — 來源單的廠商／客戶、材質、規格、不良類別至少兩項相同
+    （且含不良類別或規格）的其他 CAPA，最多 5 筆"""
+    items = capa_similar.similar_capas(capa_id)
+    if items is None:
+        return api_error('CAPA 不存在', 404, code="NOT_FOUND")
+    return jsonify(items), 200
 
 
 # ── D6 Gate 檢查 ─────────────────────────────────────────────

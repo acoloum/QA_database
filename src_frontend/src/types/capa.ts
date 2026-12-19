@@ -90,6 +90,27 @@ export interface CAPADetail {
     follow_up?: CAPAFollowUp;
 }
 
+/** 同類問題（來源單特徵相同的其他 CAPA） */
+export interface CAPASimilarItem {
+    id: number;
+    no: string;
+    status: CAPAStatus;
+    created_at: string | null;
+    close_date: string | null;
+    source_type: 'ncmr' | 'complaint';
+    source_no: string | null;
+    party: string | null;
+    material: string | null;
+    spec: string | null;
+    defect_category: string | null;
+    description: string | null;
+    /** 例：同廠商／客戶、同材質、同規格、同不良類別 */
+    reasons: string[];
+    root_cause: string | null;
+    action: string | null;
+    follow_up_verdict: '有效' | '再發生' | null;
+}
+
 /** 結案後效果追蹤 */
 export interface CAPAFollowUp {
     due: string | null;

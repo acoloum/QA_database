@@ -29,6 +29,7 @@ import ReopenCapaDialog from './ReopenCapaDialog';
 import CloseCapaDialog from './CloseCapaDialog';
 import CapaFollowUpPanel from './CapaFollowUpPanel';
 import ReopenHistory from './ReopenHistory';
+import SimilarCapaPanel from './SimilarCapaPanel';
 import CapaHistoryDialog from './CapaHistoryDialog';
 import ReportExportButtons from './ReportExportButtons';
 import PermissionAction from '../PermissionAction';
@@ -148,6 +149,13 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                         <SourceInfoBanner capa={capa} />
 
                         <ReopenHistory history={capa.reopen_history ?? []} />
+
+                        <SimilarCapaPanel
+                            key={capa.id}
+                            capaId={capa.id}
+                            createdAt={capa.created_at}
+                            defaultOpen={!isClosed}
+                        />
 
                         {/* 簡化流程沒有 D0／D1 分頁：以已儲存的嚴格度判斷，切回 8D 前仍可在此儲存 */}
                         {capa.rigor === '簡化5D' && (

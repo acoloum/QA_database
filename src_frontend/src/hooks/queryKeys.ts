@@ -62,6 +62,7 @@ export const capaKeys = {
     detail: (id: Id) => ['capaDetail', id] as const,
     // 掛在 detail 之下：步驟儲存／結案／重開讓 detail 失效時一併重抓
     history: (id: Id) => ['capaDetail', id, 'history'] as const,
+    similar: (id: Id) => ['capaDetail', id, 'similar'] as const,
     closeGateRoot: ['capaCloseGate'] as const,
     closeGate: (capaId: Id) => ['capaCloseGate', capaId] as const,
     d6GateRoot: ['d6Gate'] as const,
