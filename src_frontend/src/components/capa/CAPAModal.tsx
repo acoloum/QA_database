@@ -284,6 +284,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         icaRemovedDate={d6IcaRemovedDate} setIcaRemovedDate={setD6IcaRemovedDate}
                                         icaKeepReason={d6IcaKeepReason} setIcaKeepReason={setD6IcaKeepReason}
                                         icaRequired={!isSimplified}
+                                        implDateRequired={!isSimplified}
                                         readonly={isReadOnly}
                                         capaId={capa.id}
                                         onSave={saveD6}

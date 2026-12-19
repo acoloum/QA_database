@@ -365,6 +365,8 @@ def _simplified_capa(**overrides):
         d3_action='暫時對策',
         d4_root_cause='真因',
         d6_verified=True,
+        d6_result='追蹤 3 批無異常',
+        d6_implement_date=datetime.date(2026, 11, 20),
     )
     values.update(overrides)
     return CorrectiveAction(**values)
@@ -631,3 +633,79 @@ def test_ica_status_rejects_unknown_value(app, db_session):
 
     with pytest.raises(ValueError, match='暫時對策處置無效'):
         CAPAService.update_step(capa.id, {'D6_ica_status': '不知道'})
+
+
+# ── D6 驗證通過須先填驗證結果（完整 8D 另須實施日期）─────────────────────
+
+def test_d6_verified_requires_result(app, db_session):
+    capa = _simplified_capa(eight_d_number='CAPA-D6-RESULT', confirmed_steps=[],
+                            d6_verified=False, d6_result=None, d6_implement_date=None)
+    db_session.add(capa)
+    db_session.commit()
+
+    with pytest.raises(ValueError, match='驗證結果'):
+        CAPAService.update_step(capa.id, {'step': 'D6', 'D6_verified': True, 'D6_result': '  '})
+    db_session.expire_all()
+    assert db_session.get(CorrectiveAction, capa.id).d6_verified is False
+
+    # 簡化流程不要求實施日期
+    result = CAPAService.update_step(capa.id, {'step': 'D6', 'D6_verified': True, 'D6_result': '抽驗 3 批無異常'})
+    assert result['D6_verified'] is True
+    assert result['progress']['step_status']['6'] is True
+
+
+def test_new_full_8d_d6_verified_also_requires_implement_date(app, db_session):
+    capa = _new_full_capa(eight_d_number='CAPA-D6-DATE', d3_not_required=True,
+                          d6_verified=False, d6_result=None, d6_implement_date=None)
+    db_session.add(capa)
+    db_session.commit()
+
+    with pytest.raises(ValueError, match='實施日期'):
+        CAPAService.update_step(capa.id, {'step': 'D6', 'D6_verified': True, 'D6_result': '量測 30 支皆合格'})
+
+    result = CAPAService.update_step(capa.id, {
+        'step': 'D6', 'D6_verified': True, 'D6_result': '量測 30 支皆合格',
+        'D6_implement_date': '2026-12-10',
+    })
+    assert result['progress']['step_status']['6'] is True
+
+
+def test_d6_can_be_unchecked_without_result(app, db_session):
+    capa = _simplified_capa(eight_d_number='CAPA-D6-UNCHECK', confirmed_steps=[], d6_result=None)
+    db_session.add(capa)
+    db_session.commit()
+
+    result = CAPAService.update_step(capa.id, {'step': 'D6', 'D6_verified': False, 'D6_result': ''})
+
+    assert result['D6_verified'] is False
+
+
+def test_legacy_d6_without_result_keeps_old_rule_until_d6_is_edited(app, db_session):
+    legacy = _simplified_capa(eight_d_number='CAPA-D6-LEGACY', d6_result=None, d6_implement_date=None)
+    db_session.add(legacy)
+    db_session.commit()
+
+    assert CAPAService._calc_progress(legacy)['step_status']['6'] is True
+    assert CAPAService.check_d6_gate(legacy.id) is True
+    # 儲存其他步驟不受影響
+    CAPAService.update_step(legacy.id, {'D3_action': '改為全檢'})
+    # 動到 D6 時須補齊驗證結果
+    with pytest.raises(ValueError, match='驗證結果'):
+        CAPAService.update_step(legacy.id, {'D6_implement_date': '2026-12-01'})
+
+
+def test_close_blocked_when_new_capa_verified_without_result(client, db_session):
+    user = User(username='capa_d6_gate', password='pw', role='admin', is_active=True)
+    capa = _simplified_capa(eight_d_number='CAPA-D6-GATE', confirmed_steps=['D2'],
+                            d5_action='永久對策', leader=Inspector(name='負責人'), d6_result=None)
+    db_session.add_all([user, capa])
+    db_session.commit()
+    headers = {'Authorization': f'Bearer {generate_token(user.id, user.username, user.role, user.token_version)}'}
+
+    gate = client.get(f'/api/capas/{capa.id}/close-gate', headers=headers).get_json()
+    assert gate['d6_passed'] is False
+    assert gate['can_close'] is False
+
+    response = client.post(f'/api/capas/{capa.id}/close', json={'D8_confirmation': '結案'}, headers=headers)
+    assert response.status_code == 409
+    assert 'D6' in response.get_json()['error']['message']

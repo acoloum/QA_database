@@ -402,6 +402,12 @@ class CAPAService:
             ca.d6_ica_status = status
         _setif(ca, 'd6_ica_removed_date', data, 'D6_ica_removed_date', _parse_date)
         _setif(ca, 'd6_ica_keep_reason',  data, 'D6_ica_keep_reason')
+        # 只在這次有動到 D6 時檢查，避免舊單據儲存其他步驟時被擋
+        if ca.d6_verified and any(k.startswith('D6_') for k in data):
+            missing = _d6_verification_missing(ca)
+            if missing:
+                db.session.rollback()   # 本次已套用的欄位一併放棄
+                raise ValueError(f'勾選「驗證通過」前請先填寫{"、".join(missing)}')
 
         try:
             # D7：「無需橫展」與勾選項目互斥，先檢查再同步任務
@@ -484,7 +490,7 @@ class CAPAService:
     @staticmethod
     def check_d6_gate(capa_id: int) -> bool:
         ca = CorrectiveAction.active_query().filter_by(id=capa_id).first()
-        return bool(ca and ca.d6_verified)
+        return bool(ca and _d6_verification_passed(ca))
 
     # ── 步驟完成度檢查 ────────────────────────────────────────
     @staticmethod
@@ -541,7 +547,7 @@ class CAPAService:
             }
 
         # D6 gate
-            if not ca.d6_verified:
+            if not _d6_verification_passed(ca):
                 raise APIError('D6 驗證尚未通過，無法結案', code='CAPA_GATE_BLOCKED', status_code=409)
 
         # 步驟完成度 gate：所有步驟（依嚴格度）皆須完成，避免結案後進度未達 100%
@@ -873,7 +879,7 @@ class CAPAService:
             completed.append(4)
         if (ca.d5_action or ca.d5) and (not needs_escape or ca.d5_escape_action):
             completed.append(5)
-        if ca.d6_verified and (not needs_escape or _ica_disposed(ca)):
+        if _d6_verification_passed(ca) and (not needs_escape or _ica_disposed(ca)):
             completed.append(6)
         if _any_d7_checked(ca.d7_actions) or ca.d7_not_required: completed.append(7)
         if ca.d8_confirmation:                 completed.append(8)
@@ -1085,6 +1091,28 @@ class CAPAService:
 def _requires_full_rules(ca: CorrectiveAction) -> bool:
     """完整 8D 且為新判定上線後建立的單據（已確認步驟不為 NULL）才套用較嚴格的完成規則。"""
     return ca.confirmed_steps is not None and rigor_steps(ca.rigor) == RIGOR_STEPS['完整8D']
+
+
+def _d6_verification_missing(ca: CorrectiveAction) -> List[str]:
+    """勾選驗證通過所需、但尚未填寫的 D6 欄位。
+
+    新單據一律須有驗證結果；完整 8D 另須實施日期。舊單據（已確認步驟為 NULL）
+    沿用舊規則只看勾選，但使用者動到 D6 時仍須補齊驗證結果。"""
+    missing = []
+    if not (ca.d6_result or '').strip():
+        missing.append('驗證結果')
+    if _requires_full_rules(ca) and not ca.d6_implement_date:
+        missing.append('實施日期')
+    return missing
+
+
+def _d6_verification_passed(ca: CorrectiveAction) -> bool:
+    """D6 驗證是否成立（結案關卡與進度共用）。"""
+    if not ca.d6_verified:
+        return False
+    if ca.confirmed_steps is None:   # 舊單據沿用舊規則
+        return True
+    return not _d6_verification_missing(ca)
 
 
 def _ica_disposed(ca: CorrectiveAction) -> bool:

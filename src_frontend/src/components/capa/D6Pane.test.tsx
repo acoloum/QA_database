@@ -21,7 +21,7 @@ describe('D6Pane', () => {
       <D6Pane
         implDate=""
         setImplDate={noop}
-        result=""
+        result="抽驗 3 批皆合格"
         setResult={noop}
         verified
         setVerified={setVerified}
@@ -34,7 +34,7 @@ describe('D6Pane', () => {
     );
 
     expect(screen.getByLabelText('實施日期')).toBeInTheDocument();
-    expect(screen.getByLabelText('驗證結果')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^驗證結果/)).toBeInTheDocument();
     expect(screen.getByText('D6 驗證已通過，可進行 D8 結案。')).toBeInTheDocument();
     expect(screen.getByText('附件列表 D6')).toBeInTheDocument();
     expect(screen.getByText('附件上傳 D6')).toBeInTheDocument();
@@ -63,6 +63,49 @@ describe('D6Pane', () => {
     rerender(<D6Pane {...props} icaStatus="持續保留" />);
     expect(screen.getByLabelText('保留原因')).toBeInTheDocument();
     expect(screen.queryByLabelText('解除日期')).not.toBeInTheDocument();
+  });
+
+  const verifyProps = {
+    implDate: '', setImplDate: noop, result: '', setResult: noop, verified: false, setVerified: noop,
+    interimAction: '', icaStatus: '' as const, setIcaStatus: noop, icaRemovedDate: '', setIcaRemovedDate: noop,
+    icaKeepReason: '', setIcaKeepReason: noop, capaId: 42, onSave: noop, saving: false,
+  };
+
+  it('未填驗證結果時不可勾選驗證通過', () => {
+    const { rerender } = render(<D6Pane {...verifyProps} />);
+
+    expect(screen.getByRole('checkbox', { name: /確認驗證通過/ })).toBeDisabled();
+    expect(screen.getByTestId('d6-verify-missing')).toHaveTextContent('勾選前請先填寫：驗證結果');
+
+    rerender(<D6Pane {...verifyProps} result="量測 30 支皆合格" />);
+    expect(screen.getByRole('checkbox', { name: /確認驗證通過/ })).toBeEnabled();
+    expect(screen.queryByTestId('d6-verify-missing')).not.toBeInTheDocument();
+  });
+
+  it('完整 8D 另須實施日期', () => {
+    const { rerender } = render(<D6Pane {...verifyProps} result="量測 30 支皆合格" implDateRequired />);
+
+    expect(screen.getByRole('checkbox', { name: /確認驗證通過/ })).toBeDisabled();
+    expect(screen.getByTestId('d6-verify-missing')).toHaveTextContent('實施日期');
+
+    rerender(<D6Pane {...verifyProps} result="量測 30 支皆合格" implDate="2026-12-10" implDateRequired />);
+    expect(screen.getByRole('checkbox', { name: /確認驗證通過/ })).toBeEnabled();
+  });
+
+  it('已勾選但缺驗證結果時提醒補填，且仍可取消勾選', () => {
+    const setVerified = vi.fn();
+    render(<D6Pane {...verifyProps} verified setVerified={setVerified} />);
+
+    expect(screen.getByTestId('d6-verify-missing')).toHaveTextContent('已勾選驗證通過，請補填：驗證結果');
+    expect(screen.queryByText('D6 驗證已通過，可進行 D8 結案。')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /確認驗證通過/ }));
+    expect(setVerified).toHaveBeenCalledWith(false);
+  });
+
+  it('唯讀時不顯示必填提示', () => {
+    render(<D6Pane {...verifyProps} readonly />);
+
+    expect(screen.queryByTestId('d6-verify-missing')).not.toBeInTheDocument();
   });
 
   it('沒有暫時對策時不顯示處置區塊', () => {
