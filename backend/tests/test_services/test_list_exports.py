@@ -62,7 +62,7 @@ def seeded(db_session):
     )
     capa_complaint = CorrectiveAction(
         eight_d_number='8D-EXP-002', source_type='complaint', source_id=complaint.id,
-        status='已結案', rigor='簡化5D', d5='舊欄位永久對策',
+        status='已結案', rigor='簡化5D', d5_action='簡化版永久對策',
     )
     db_session.add_all([capa_ncmr, capa_complaint])
     db_session.commit()
@@ -144,7 +144,7 @@ def test_capa_export_includes_source_info_and_legacy_fallback(client, db_session
     assert _col(header, from_complaint, '來源類型') == '客訴'
     assert _col(header, from_complaint, '來源單號') == 'CC-EXP-001'
     assert _col(header, from_complaint, '廠商／客戶') == '丙客戶'
-    assert _col(header, from_complaint, 'D5 永久對策') == '舊欄位永久對策'
+    assert _col(header, from_complaint, 'D5 永久對策') == '簡化版永久對策'
 
 
 def test_capa_export_filters_by_source_type(client, db_session, seeded):

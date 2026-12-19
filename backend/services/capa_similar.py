@@ -134,8 +134,7 @@ def _to_item(ca: CorrectiveAction, source: Any, reasons: List[str]) -> Dict[str,
         'defect_category': source.defect_category,
         'description': source.description,
         'reasons': reasons,
-        # D4／D5 新欄位優先，舊單據只填在舊欄位時退回
-        'root_cause': ca.d4_root_cause or ca.d4,
-        'action': ca.d5_action or ca.d5,
+        'root_cause': ca.d4_root_cause,
+        'action': ca.d5_action,
         'follow_up_verdict': ca.follow_up_verdict,
     }

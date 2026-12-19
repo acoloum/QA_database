@@ -375,7 +375,6 @@ class CAPAService:
                 c = complaint_map[source_id]
                 source_no, vendor, material, spec, description = (
                     c.complaint_no, c.customer, c.material, c.spec, c.description)
-            # D3–D5 新欄位優先，舊資料只填在舊欄位時退回舊欄位
             return [
                 ca.eight_d_number,
                 CAPAService._SOURCE_TYPE_LABELS.get(kind or '', ca.source_type),
@@ -384,7 +383,7 @@ class CAPAService:
                 CAPAService._calc_progress(ca)['percent'],
                 ca.leader.name if ca.leader else (ca.owner.name if ca.owner else None),
                 ca.created_at, ca.d0_deadline,
-                ca.d3_action or ca.d3, ca.d4_root_cause or ca.d4, ca.d5_action or ca.d5,
+                ca.d3_action, ca.d4_root_cause, ca.d5_action,
                 bool(ca.d6_verified), ca.d8_close_date,
                 ca.follow_up_due, ca.follow_up_verdict,
             ]
@@ -1023,7 +1022,7 @@ class CAPAService:
     @staticmethod
     def _calc_progress(ca: CorrectiveAction) -> Dict[str, Any]:
         steps = rigor_steps(ca.rigor)
-        # D4 視為完成：彙整欄位、舊欄位、或分析工具（5Why／魚骨圖）任一有內容
+        # D4 視為完成：根本原因或分析工具（5Why／魚骨圖）任一有內容
         d4_tool_filled = (
             any(
                 (w.get('why') or w.get('answer'))
@@ -1044,12 +1043,12 @@ class CAPAService:
         if confirmed('D0') and (ca.d0_symptom or ca.d0_severity): completed.append(0)
         if ca.d1_leader_id:                    completed.append(1)
         # 有 D0 分頁時 D2 What 可留空，沿用 D0 症狀描述
-        has_what = ca.d2_what or ca.d2 or (0 in steps and ca.d0_symptom)
+        has_what = ca.d2_what or (0 in steps and ca.d0_symptom)
         if confirmed('D2') and has_what:      completed.append(2)
-        if ca.d3_action or ca.d3 or ca.d3_not_required: completed.append(3)
-        if (ca.d4_root_cause or ca.d4 or d4_tool_filled) and (not needs_escape or ca.d4_escape_cause):
+        if ca.d3_action or ca.d3_not_required: completed.append(3)
+        if (ca.d4_root_cause or d4_tool_filled) and (not needs_escape or ca.d4_escape_cause):
             completed.append(4)
-        if (ca.d5_action or ca.d5) and (not needs_escape or ca.d5_escape_action):
+        if ca.d5_action and (not needs_escape or ca.d5_escape_action):
             completed.append(5)
         if _d6_verification_passed(ca) and (not needs_escape or _ica_disposed(ca)):
             completed.append(6)
@@ -1328,7 +1327,7 @@ def _d6_verification_passed(ca: CorrectiveAction) -> bool:
 
 def _ica_disposed(ca: CorrectiveAction) -> bool:
     """D3 有暫時對策時，D6 須記錄其處置：已解除（附日期）或持續保留（附原因）。"""
-    has_interim = not ca.d3_not_required and bool(ca.d3_action or ca.d3)
+    has_interim = not ca.d3_not_required and bool(ca.d3_action)
     if not has_interim:
         return True
     if ca.d6_ica_status == '已解除':

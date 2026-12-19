@@ -3256,8 +3256,6 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d2_why       = db.Column('D2_Why',       db.Text, nullable=True)
     d2_how       = db.Column('D2_How',       db.Text, nullable=True)
     d2_how_many  = db.Column('D2_HowMany',   db.Text, nullable=True)
-    # 保留舊欄位（顯示用，可存舊版純文字）
-    d2 = db.Column('D2_問題描述', db.Text, nullable=True)
 
     # --- D3 暫時對策 ---
     d3_action        = db.Column('D3_對策內容',     db.Text, nullable=True)
@@ -3266,7 +3264,6 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     # 簡化流程可勾選「不需暫時對策」，視同 D3 完成（migration 62）
     d3_not_required  = db.Column('D3_不需暫時對策', db.Boolean, nullable=False,
                                  default=False, server_default=db.false())
-    d3 = db.Column('D3_暫時對策', db.Text, nullable=True)
     # 各地點的圍堵數量 [{location, suspect_qty, inspected_qty, ng_qty, disposition}]（migration 65）
     d3_containment = db.Column('D3_圍堵數量', JsonType, nullable=True)
 
@@ -3276,33 +3273,29 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d4_fishbone     = db.Column('D4_魚骨圖資料',  JsonType, nullable=True)  # {man:[],machine:[],material:[],method:[],measurement:[],environment:[]}
     d4_root_cause   = db.Column('D4_根本原因',    db.Text, nullable=True)   # 完整 8D 視為「發生原因」
     d4_escape_cause = db.Column('D4_流出原因',    db.Text, nullable=True)   # 為何未被攔截（migration 64）
-    d4 = db.Column('D4_真因分析', db.Text, nullable=True)
 
     # --- D5 永久對策 ---
     d5_action       = db.Column('D5_對策內容',     db.Text, nullable=True)   # 完整 8D 視為針對發生原因
     d5_escape_action = db.Column('D5_流出對策',    db.Text, nullable=True)   # 針對流出原因（migration 64）
     d5_planned_date = db.Column('D5_預計實施日',   db.Date, nullable=True)
     d5_verify_plan  = db.Column('D5_驗證計畫',     db.Text, nullable=True)
-    d5 = db.Column('D5_永久對策', db.Text, nullable=True)
 
     # --- D6 實施驗證 ---
     d6_implement_date= db.Column('D6_實施日',      db.Date,    nullable=True)
     d6_result        = db.Column('D6_驗證結果',    db.Text,    nullable=True)
     d6_verified      = db.Column('D6_驗證通過',    db.Boolean, nullable=True, default=False)
-    d6 = db.Column('D6_成效驗證', db.Text, nullable=True)
     # 永久對策驗證後，D3 暫時對策的處置：已解除（附日期）或持續保留（附原因）（migration 65）
     d6_ica_status       = db.Column('D6_暫時對策處置',     db.String(10), nullable=True)
     d6_ica_removed_date = db.Column('D6_暫時對策解除日',   db.Date,       nullable=True)
     d6_ica_keep_reason  = db.Column('D6_暫時對策保留原因', db.Text,       nullable=True)
 
     # --- D7 預防再發 ---
+    # [{type:'pfmea'|'control_plan'|'sop'|'training'|'cross_part'|'customer_notify'|'other',
+    #   task_id:int, assignee_id:int, due_date:'YYYY-MM-DD', part_nos:[str]}]
     d7_actions = db.Column('D7_橫展類型', JsonType, nullable=True)
     # 評估後無需橫向展開；與勾選橫展項目互斥（migration 63）
     d7_not_required = db.Column('D7_無需橫展', db.Boolean, nullable=False,
                                 default=False, server_default=db.false())
-    # [{type:'pfmea'|'control_plan'|'sop'|'training'|'cross_part'|'customer_notify'|'other',
-    #   task_id:int, assignee_id:int, due_date:'YYYY-MM-DD', part_nos:[str]}]
-    d7 = db.Column('D7_預防再發', db.Text, nullable=True)
 
     # --- D8 結案 ---
     d8_close_date   = db.Column('D8_結案日期',   db.Date, nullable=True)
