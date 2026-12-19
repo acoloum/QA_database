@@ -107,6 +107,8 @@ export interface CAPAListItem {
     owner?: string;
     create_date?: string;
     deadline?: string | null;
+    /** 進行中單據距目標結案日的天數（負數為逾期）；已結案或未設定為 null */
+    days_to_deadline?: number | null;
     progress_percent: number;
     vendor?: string | null;
     ncmr_description?: string | null;

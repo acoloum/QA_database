@@ -1,16 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import CAPAPage from './CAPAPage';
 
-const listState = vi.hoisted(() => ({ items: [] as Array<Record<string, unknown>> }));
+const listState = vi.hoisted(() => ({
+  items: [] as Array<Record<string, unknown>>,
+  lastParams: {} as Record<string, unknown>,
+}));
 
 vi.mock('../../hooks/useCapa', () => ({
   CAPA_SEVERITY_VARIANT: {},
   CAPA_STATUS_VARIANT: {},
-  useCapaList: () => ({ data: { data: listState.items, total: listState.items.length }, isLoading: false }),
+  useCapaList: (params: Record<string, unknown>) => {
+    listState.lastParams = params;
+    return { data: { data: listState.items, total: listState.items.length }, isLoading: false };
+  },
   useDeleteCapa: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
@@ -66,6 +72,37 @@ describe('CAPAPage', () => {
     expect(openDelete).toBeEnabled();
     expect(closedDelete).toBeDisabled();
     expect(closedDelete.parentElement).toHaveAttribute('title', expect.stringContaining('重新開啟'));
+    listState.items = [];
+  });
+
+  it('關鍵字防抖後送出，篩選條件帶進查詢參數', async () => {
+    renderPage('/capa');
+
+    fireEvent.change(screen.getByLabelText('關鍵字'), { target: { value: '  大成  ' } });
+    fireEvent.change(screen.getByLabelText('嚴重度'), { target: { value: 'Major' } });
+    fireEvent.click(screen.getByLabelText('只看逾期'));
+
+    await waitFor(() => expect(listState.lastParams.q).toBe('大成'));
+    expect(listState.lastParams).toMatchObject({ severity: 'Major', overdue: '1', page: 1 });
+
+    fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
+    await waitFor(() => expect(listState.lastParams.q).toBeUndefined());
+    expect(listState.lastParams.severity).toBeUndefined();
+    expect(listState.lastParams.overdue).toBeUndefined();
+  });
+
+  it('目標結案日逾期標紅並顯示天數，即將到期標黃', () => {
+    listState.items = [
+      { ...listItem(1, '進行中'), deadline: '2026-12-01', days_to_deadline: -5 },
+      { ...listItem(2, '進行中'), deadline: '2026-12-25', days_to_deadline: 3 },
+      { ...listItem(3, '已結案'), deadline: '2026-11-01', days_to_deadline: null },
+    ];
+    renderPage('/capa');
+
+    expect(screen.getByText('逾期 5 天')).toBeInTheDocument();
+    expect(screen.getByText('2026-12-01')).toHaveClass('text-danger');
+    expect(screen.getByText('剩 3 天')).toBeInTheDocument();
+    expect(screen.getByText('2026-11-01')).not.toHaveClass('text-danger');
     listState.items = [];
   });
 });

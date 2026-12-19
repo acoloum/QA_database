@@ -2,11 +2,12 @@
 from datetime import datetime, date, timedelta, timezone
 from io import BytesIO
 from typing import List, Optional, Dict, Any
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import joinedload
 from ..extensions import db
 from ..errors import APIError, NotFoundError
 from ..models import AuditLog, CorrectiveAction, NCMR, CustomerComplaint, Inspector, ActionTask
-from ..utils import generate_number, validate_status_transition
+from ..utils import generate_number, ilike_contains, validate_status_transition
 from .task_service import TaskService
 from .audit_service import AuditService
 from .list_export import build_list_workbook, ensure_export_size
@@ -41,6 +42,8 @@ ICA_STATUSES = ('已解除', '持續保留')
 MAX_CONTAINMENT_ROWS = 20
 # 重新開啟原因上限
 REOPEN_REASON_MAX = 500
+# 清單關鍵字長度上限
+KEYWORD_MAX = 100
 
 
 def rigor_steps(rigor: Optional[str]) -> List[int]:
@@ -229,17 +232,12 @@ class CAPAService:
     # ── 查詢列表 ─────────────────────────────────────────────
     @staticmethod
     def list_capas(
-        source_type: Optional[str] = None,
-        status: Optional[str] = None,
-        date_from: Optional[date | str] = None,
-        date_to: Optional[date | str] = None,
-        customer: Optional[str] = None,
         page: int = 1,
         per_page: int = 20,
+        **filters: Any,
     ) -> Dict[str, Any]:
-        q = CAPAService._filtered_list_query(
-            source_type=source_type, status=status, date_from=date_from, date_to=date_to,
-        )
+        """篩選條件同 _filtered_list_query。"""
+        q = CAPAService._filtered_list_query(**filters)
         total = q.count()
         items = q.options(
                       joinedload(CorrectiveAction.leader),
@@ -260,8 +258,15 @@ class CAPAService:
         status: Optional[str] = None,
         date_from: Optional[date | str] = None,
         date_to: Optional[date | str] = None,
+        keyword: Optional[str] = None,
+        rigor: Optional[str] = None,
+        severity: Optional[str] = None,
+        overdue: bool = False,
     ):
-        """列表與匯出共用的篩選查詢，兩者的結果集必須一致。"""
+        """列表與匯出共用的篩選查詢，兩者的結果集必須一致。
+
+        keyword 模糊比對 8D單號、負責人，以及來源 NCMR／客訴的單號、廠商／客戶、不良描述
+        （pg_trgm 索引見 migration 54、66）。overdue 只看進行中且已過目標結案日者。"""
         q = CorrectiveAction.active_query().filter(
             CorrectiveAction.eight_d_number.isnot(None)
         )
@@ -269,11 +274,52 @@ class CAPAService:
             q = q.filter_by(source_type=source_type)
         if status:
             q = q.filter_by(status=status)
+        if rigor:
+            if rigor not in RIGOR_STEPS:
+                raise ValueError(f'嚴格度無效：{rigor}')
+            q = q.filter_by(rigor=rigor)
+        if severity:
+            if severity not in SEVERITY_RIGOR_MAP:
+                raise ValueError(f'嚴重度無效：{severity}')
+            q = q.filter_by(d0_severity=severity)
+        if overdue:
+            q = q.filter(
+                CorrectiveAction.status == '進行中',
+                CorrectiveAction.d0_deadline < date.today(),
+            )
+        keyword = (keyword or '').strip()
+        if keyword:
+            if len(keyword) > KEYWORD_MAX:
+                raise ValueError(f'關鍵字不可超過 {KEYWORD_MAX} 字')
+            q = q.filter(CAPAService._keyword_condition(keyword))
         if date_from:
             q = q.filter(CorrectiveAction.created_at >= datetime.combine(_coerce_date(date_from), datetime.min.time()))
         if date_to:
             q = q.filter(CorrectiveAction.created_at <= datetime.combine(_coerce_date(date_to), datetime.max.time()))
         return q
+
+    @staticmethod
+    def _keyword_condition(keyword: str):
+        """關鍵字比對：CAPA 本身欄位，或其來源單／負責人符合者。"""
+        ncmr_ids = db.select(NCMR.id).where(or_(
+            ilike_contains(NCMR.ncmr_number, keyword),
+            ilike_contains(NCMR.vendor, keyword),
+            ilike_contains(NCMR.description, keyword),
+        ))
+        complaint_ids = db.select(CustomerComplaint.id).where(or_(
+            ilike_contains(CustomerComplaint.complaint_no, keyword),
+            ilike_contains(CustomerComplaint.customer, keyword),
+            ilike_contains(CustomerComplaint.description, keyword),
+        ))
+        inspector_ids = db.select(Inspector.id).where(ilike_contains(Inspector.name, keyword))
+        return or_(
+            ilike_contains(CorrectiveAction.eight_d_number, keyword),
+            CorrectiveAction.ncmr_id.in_(ncmr_ids),
+            and_(CorrectiveAction.source_type == 'ncmr', CorrectiveAction.source_id.in_(ncmr_ids)),
+            and_(CorrectiveAction.source_type == 'complaint', CorrectiveAction.source_id.in_(complaint_ids)),
+            CorrectiveAction.d1_leader_id.in_(inspector_ids),
+            CorrectiveAction.owner_id.in_(inspector_ids),
+        )
 
     # ── 匯出 ─────────────────────────────────────────────────
     _EXPORT_COLUMNS = (
@@ -982,6 +1028,11 @@ class CAPAService:
             'owner':           ca.leader.name if ca.leader else (ca.owner.name if ca.owner else ''),
             'create_date':     ca.created_at.isoformat() if ca.created_at else None,
             'deadline':        ca.d0_deadline.isoformat() if ca.d0_deadline else None,
+            # 進行中單據距目標結案日的天數（負數為逾期）；已結案或未設定為 None
+            'days_to_deadline': (
+                (ca.d0_deadline - date.today()).days
+                if ca.status == '進行中' and ca.d0_deadline else None
+            ),
             'progress_percent': CAPAService._calc_progress(ca)['percent'],
             'vendor':          vendor,
             'ncmr_description': description,

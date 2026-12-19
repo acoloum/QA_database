@@ -10,7 +10,12 @@ export interface CapaListParams {
     status?: string;
     date_from?: string;
     date_to?: string;
-    customer?: string;
+    /** 關鍵字：8D單號、負責人、來源單號、廠商／客戶、不良描述 */
+    q?: string;
+    rigor?: string;
+    severity?: string;
+    /** '1'：只看進行中且已過目標結案日 */
+    overdue?: '1';
     page?: number;
     per_page?: number;
 }

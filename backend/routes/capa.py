@@ -15,16 +15,16 @@ capa_bp = Blueprint('capa', __name__)
 @auth_required
 @require_permission('capa.view')
 def list_capas(current_user):
-    """GET /api/capas — CAPA 列表，支援多維篩選"""
+    """GET /api/capas — CAPA 列表，支援多維篩選
+
+    Query: source_type, status, date_from, date_to, q（關鍵字）, rigor, severity,
+           overdue=1（只看逾期）, page, per_page
+    """
     try:
         result = CAPAService.list_capas(
-            source_type = request.args.get('source_type') or None,
-            status      = request.args.get('status') or None,
-            date_from   = parse_optional_date(request.args.get('date_from'), 'date_from'),
-            date_to     = parse_optional_date(request.args.get('date_to'), 'date_to'),
-            customer    = request.args.get('customer') or None,
-            page        = bounded_int(request.args.get('page'), 1, 1, 1000000),
-            per_page    = bounded_int(request.args.get('per_page'), 20, 1, 100),
+            page     = bounded_int(request.args.get('page'), 1, 1, 1000000),
+            per_page = bounded_int(request.args.get('per_page'), 20, 1, 100),
+            **_list_filters(),
         )
         return jsonify(result), 200
     except ValueError as e:
@@ -37,21 +37,29 @@ def list_capas(current_user):
 def export_capas(current_user):
     """GET /api/capas/export — 依目前篩選條件匯出 CAPA 清單（Excel）"""
     try:
-        filters = {
-            'source_type': request.args.get('source_type') or None,
-            'status':      request.args.get('status') or None,
-            'date_from':   parse_optional_date(request.args.get('date_from'), 'date_from'),
-            'date_to':     parse_optional_date(request.args.get('date_to'), 'date_to'),
-        }
+        output = CAPAService.export_list(**_list_filters())
     except ValueError as e:
         return api_error(str(e), 400, code="VALIDATION_ERROR")
-    output = CAPAService.export_list(**filters)
     return send_file(
         output,
         as_attachment=True,
         download_name=export_filename('矯正措施清單'),
         mimetype=XLSX_MIMETYPE,
     )
+
+
+def _list_filters() -> dict:
+    """列表與匯出共用的篩選參數（日期格式錯誤拋 ValueError）。"""
+    return {
+        'source_type': request.args.get('source_type') or None,
+        'status':      request.args.get('status') or None,
+        'date_from':   parse_optional_date(request.args.get('date_from'), 'date_from'),
+        'date_to':     parse_optional_date(request.args.get('date_to'), 'date_to'),
+        'keyword':     request.args.get('q') or None,
+        'rigor':       request.args.get('rigor') or None,
+        'severity':    request.args.get('severity') or None,
+        'overdue':     request.args.get('overdue') in ('1', 'true'),
+    }
 
 
 # ── 逾期查詢（Dashboard 用）──────────────────────────────────

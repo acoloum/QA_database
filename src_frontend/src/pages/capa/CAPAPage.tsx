@@ -11,13 +11,31 @@ import CAPAModal from '../../components/capa/CAPAModal';
 import ConfirmActionModal, { type ConfirmActionState } from '../../components/common/ConfirmActionModal';
 import PaginationBar from '../../components/common/PaginationBar';
 import type { CAPAListItem } from '../../types';
-import { parseCapaOpenId } from './capaPageUtils';
+import { deadlineBadge, parseCapaOpenId } from './capaPageUtils';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import PermissionAction from '../../components/PermissionAction';
 import QueryErrorAlert from '../../components/common/QueryErrorAlert';
 import ExportExcelButton from '../../components/common/ExportExcelButton';
 import { useListExport } from '../../hooks/useListExport';
 
 const PAGE_SIZE = 20;
+
+/** 目標結案日：逾期標紅並顯示天數，7 天內到期標黃 */
+const DeadlineCell = ({ deadline, days }: { deadline?: string | null; days?: number | null }) => {
+    const badge = deadlineBadge(days);
+    return (
+        <>
+            <span className={badge?.variant === 'danger' ? 'text-danger fw-semibold' : undefined}>
+                {deadline ?? '—'}
+            </span>
+            {badge && (
+                <Badge bg={badge.variant} text={badge.variant === 'warning' ? 'dark' : undefined} className="ms-1">
+                    {badge.label}
+                </Badge>
+            )}
+        </>
+    );
+};
 
 const CAPAPage = () => {
     const navigate = useNavigate();
@@ -29,7 +47,13 @@ const CAPAPage = () => {
     const [statusFilter, setStatusFilter] = useState('');
     const [dateFrom,    setDateFrom]    = useState('');
     const [dateTo,      setDateTo]      = useState('');
+    const [keyword,     setKeyword]     = useState('');
+    const [rigor,       setRigor]       = useState('');
+    const [severity,    setSeverity]    = useState('');
+    const [overdueOnly, setOverdueOnly] = useState(false);
     const [page,        setPage]        = useState(1);
+    // 關鍵字防抖：輸入框即時顯示，停止輸入後才送出查詢
+    const debouncedKeyword = useDebouncedValue(keyword.trim());
 
     // Modal
     const [showModal, setShowModal] = useState(initialOpenId !== null);
@@ -58,6 +82,10 @@ const CAPAPage = () => {
         status:      statusFilter || undefined,
         date_from:   dateFrom    || undefined,
         date_to:     dateTo      || undefined,
+        q:           debouncedKeyword || undefined,
+        rigor:       rigor       || undefined,
+        severity:    severity    || undefined,
+        overdue:     overdueOnly ? '1' as const : undefined,
         page,
         per_page: PAGE_SIZE,
     };
@@ -84,6 +112,10 @@ const CAPAPage = () => {
         setStatusFilter('');
         setDateFrom('');
         setDateTo('');
+        setKeyword('');
+        setRigor('');
+        setSeverity('');
+        setOverdueOnly(false);
         setPage(1);
     };
 
@@ -116,6 +148,18 @@ const CAPAPage = () => {
             <Card className="mb-3 shadow-sm">
                 <Card.Body className="py-2">
                     <Row className="g-2 align-items-end">
+                        <Col xs={12} md={4}>
+                            <Form.Label htmlFor="capa-keyword" className="small mb-1">關鍵字</Form.Label>
+                            <Form.Control
+                                id="capa-keyword"
+                                size="sm"
+                                type="search"
+                                maxLength={100}
+                                placeholder="8D 單號、來源單號、廠商／客戶、不良描述、負責人"
+                                value={keyword}
+                                onChange={e => { setKeyword(e.target.value); setPage(1); }}
+                            />
+                        </Col>
                         <Col xs={6} md={2}>
                             <Form.Label className="small mb-1">來源類型</Form.Label>
                             <Form.Select size="sm" value={sourceType}
@@ -135,6 +179,25 @@ const CAPAPage = () => {
                             </Form.Select>
                         </Col>
                         <Col xs={6} md={2}>
+                            <Form.Label className="small mb-1">嚴格度</Form.Label>
+                            <Form.Select size="sm" value={rigor} aria-label="嚴格度"
+                                onChange={e => { setRigor(e.target.value); setPage(1); }}>
+                                <option value="">全部</option>
+                                <option value="完整8D">完整8D</option>
+                                <option value="簡化5D">簡化5D</option>
+                            </Form.Select>
+                        </Col>
+                        <Col xs={6} md={2}>
+                            <Form.Label className="small mb-1">嚴重度</Form.Label>
+                            <Form.Select size="sm" value={severity} aria-label="嚴重度"
+                                onChange={e => { setSeverity(e.target.value); setPage(1); }}>
+                                <option value="">全部</option>
+                                <option value="Critical">Critical</option>
+                                <option value="Major">Major</option>
+                                <option value="Minor">Minor</option>
+                            </Form.Select>
+                        </Col>
+                        <Col xs={6} md={2}>
                             <Form.Label className="small mb-1">建立日期（起）</Form.Label>
                             <Form.Control type="date" size="sm" value={dateFrom}
                                 onChange={e => { setDateFrom(e.target.value); setPage(1); }} />
@@ -144,7 +207,16 @@ const CAPAPage = () => {
                             <Form.Control type="date" size="sm" value={dateTo}
                                 onChange={e => { setDateTo(e.target.value); setPage(1); }} />
                         </Col>
-                        <Col xs={12} md={2}>
+                        <Col xs={6} md={2} className="pb-1 text-nowrap">
+                            <Form.Check
+                                type="switch"
+                                id="capa-overdue-only"
+                                label="只看逾期"
+                                checked={overdueOnly}
+                                onChange={e => { setOverdueOnly(e.target.checked); setPage(1); }}
+                            />
+                        </Col>
+                        <Col xs={6} md={2}>
                             <Button variant="outline-secondary" size="sm" className="w-100" onClick={handleReset}>
                                 清除篩選
                             </Button>
@@ -212,7 +284,9 @@ const CAPAPage = () => {
                                             )}
                                         </td>
                                         <td className="small">{item.owner ?? '—'}</td>
-                                        <td className="small">{item.deadline ?? '—'}</td>
+                                        <td className="small text-nowrap">
+                                            <DeadlineCell deadline={item.deadline} days={item.days_to_deadline} />
+                                        </td>
                                         <td style={{ minWidth: '100px' }}>
                                             <div className="d-flex align-items-center gap-2">
                                                 <ProgressBar
