@@ -1,6 +1,7 @@
-import type { CAPADetail, CAPASeverity, D7Action } from '../../types';
+import type { CAPADetail, CAPAIcaStatus, CAPASeverity, D7Action } from '../../types';
 import { RIGOR_STEPS } from '../../hooks/useCapa';
 import { D7_TYPES } from './capaD7Types';
+import { toContainmentDraft, type ContainmentDraftRow } from './capaContainment';
 
 export interface CapaDraftState {
     activeTab: string;
@@ -24,6 +25,7 @@ export interface CapaDraftState {
     d3EffDate: string;
     d3Verif: string;
     d3NotRequired: boolean;
+    d3Containment: ContainmentDraftRow[];
     d4Tool: string;
     d4FiveWhy: { why: string; answer: string }[];
     d4Fishbone: Record<string, string[]>;
@@ -36,6 +38,9 @@ export interface CapaDraftState {
     d6ImplDate: string;
     d6Result: string;
     d6Verified: boolean;
+    d6IcaStatus: CAPAIcaStatus | '';
+    d6IcaRemovedDate: string;
+    d6IcaKeepReason: string;
     d7Actions: D7Action[];
     d7NotRequired: boolean;
     d8Confirm: string;
@@ -85,6 +90,7 @@ export const createCapaDraft = (capa: CAPADetail): CapaDraftState => {
         d3EffDate: capa.D3_effective_date ?? '',
         d3Verif: capa.D3_verification ?? '',
         d3NotRequired: capa.D3_not_required ?? false,
+        d3Containment: toContainmentDraft(capa.D3_containment),
         d4Tool: capa.D4_tool ?? '5why',
         d4FiveWhy: (capa.D4_five_why ?? []) as { why: string; answer: string }[],
         d4Fishbone: (capa.D4_fishbone ?? {}) as Record<string, string[]>,
@@ -97,6 +103,9 @@ export const createCapaDraft = (capa: CAPADetail): CapaDraftState => {
         d6ImplDate: capa.D6_implement_date ?? '',
         d6Result: capa.D6_result ?? '',
         d6Verified: capa.D6_verified ?? false,
+        d6IcaStatus: capa.D6_ica_status ?? '',
+        d6IcaRemovedDate: capa.D6_ica_removed_date ?? '',
+        d6IcaKeepReason: capa.D6_ica_keep_reason ?? '',
         d7Actions: mergeD7Actions(capa.D7_actions ?? []),
         d7NotRequired: capa.D7_not_required ?? false,
         d8Confirm: capa.D8_confirmation ?? '',

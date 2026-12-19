@@ -29,6 +29,9 @@ RIGOR_STEPS = {
 
 
 STEP_KEYS = {f'D{n}' for n in range(9)}
+# D6 暫時對策處置
+ICA_STATUSES = ('已解除', '持續保留')
+MAX_CONTAINMENT_ROWS = 20
 
 
 def rigor_steps(rigor: Optional[str]) -> List[int]:
@@ -369,6 +372,8 @@ class CAPAService:
         _setif(ca, 'd3_verification',   data, 'D3_verification')
         if 'D3_not_required' in data:
             ca.d3_not_required = bool(data['D3_not_required'])
+        if 'D3_containment' in data:
+            ca.d3_containment = _clean_containment(data['D3_containment'])
 
         # D4
         _setif(ca, 'd4_tool',       data, 'D4_tool')
@@ -388,6 +393,13 @@ class CAPAService:
             ca.d6_verified = bool(data['D6_verified'])
         _setif(ca, 'd6_implement_date', data, 'D6_implement_date', _parse_date)
         _setif(ca, 'd6_result',         data, 'D6_result')
+        if 'D6_ica_status' in data:
+            status = data['D6_ica_status'] or None
+            if status is not None and status not in ICA_STATUSES:
+                raise ValueError(f'暫時對策處置無效：{status}')
+            ca.d6_ica_status = status
+        _setif(ca, 'd6_ica_removed_date', data, 'D6_ica_removed_date', _parse_date)
+        _setif(ca, 'd6_ica_keep_reason',  data, 'D6_ica_keep_reason')
 
         try:
             # D7：「無需橫展」與勾選項目互斥，先檢查再同步任務
@@ -486,6 +498,9 @@ class CAPAService:
         # 簡化流程沒有 D1 團隊分頁，但仍須指定一位負責人
         if 1 not in steps and not ca.d1_leader_id:
             missing.insert(0, '負責人')
+        # D6 本身由專屬 gate 檢查，暫時對策的處置在此另列
+        if _requires_full_rules(ca) and not _ica_disposed(ca):
+            missing.append('暫時對策解除')
         return missing
 
     @staticmethod
@@ -743,8 +758,8 @@ class CAPAService:
         def confirmed(step: str) -> bool:
             return legacy or step in ca.confirmed_steps
 
-        # 完整 8D 新單據須分別找出發生原因與流出原因，並各有對策
-        needs_escape = not legacy and steps == RIGOR_STEPS['完整8D']
+        # 完整 8D 新單據須分別找出發生原因與流出原因，並各有對策；D6 須處置暫時對策
+        needs_escape = _requires_full_rules(ca)
 
         completed = []
         if confirmed('D0') and (ca.d0_symptom or ca.d0_severity): completed.append(0)
@@ -757,7 +772,8 @@ class CAPAService:
             completed.append(4)
         if (ca.d5_action or ca.d5) and (not needs_escape or ca.d5_escape_action):
             completed.append(5)
-        if ca.d6_verified:                     completed.append(6)
+        if ca.d6_verified and (not needs_escape or _ica_disposed(ca)):
+            completed.append(6)
         if _any_d7_checked(ca.d7_actions) or ca.d7_not_required: completed.append(7)
         if ca.d8_confirmation:                 completed.append(8)
 
@@ -929,6 +945,7 @@ class CAPAService:
             'D3_action':        ca.d3_action,
             'D3_effective_date': ca.d3_effective_date.isoformat() if ca.d3_effective_date else None,
             'D3_verification':  ca.d3_verification,
+            'D3_containment':   ca.d3_containment or [],
             'D3_not_required':  bool(ca.d3_not_required),
             # D4
             'D4_tool':       ca.d4_tool,
@@ -945,6 +962,9 @@ class CAPAService:
             'D6_implement_date': ca.d6_implement_date.isoformat() if ca.d6_implement_date else None,
             'D6_result':         ca.d6_result,
             'D6_verified':       ca.d6_verified,
+            'D6_ica_status':       ca.d6_ica_status,
+            'D6_ica_removed_date': ca.d6_ica_removed_date.isoformat() if ca.d6_ica_removed_date else None,
+            'D6_ica_keep_reason':  ca.d6_ica_keep_reason,
             # D7
             'D7_actions': ca.d7_actions or [],
             'D7_not_required': bool(ca.d7_not_required),
@@ -960,6 +980,65 @@ class CAPAService:
 
 
 # ── 工具函數 ─────────────────────────────────────────────────
+def _requires_full_rules(ca: CorrectiveAction) -> bool:
+    """完整 8D 且為新判定上線後建立的單據（已確認步驟不為 NULL）才套用較嚴格的完成規則。"""
+    return ca.confirmed_steps is not None and rigor_steps(ca.rigor) == RIGOR_STEPS['完整8D']
+
+
+def _ica_disposed(ca: CorrectiveAction) -> bool:
+    """D3 有暫時對策時，D6 須記錄其處置：已解除（附日期）或持續保留（附原因）。"""
+    has_interim = not ca.d3_not_required and bool(ca.d3_action or ca.d3)
+    if not has_interim:
+        return True
+    if ca.d6_ica_status == '已解除':
+        return ca.d6_ica_removed_date is not None
+    if ca.d6_ica_status == '持續保留':
+        return bool((ca.d6_ica_keep_reason or '').strip())
+    return False
+
+
+def _parse_qty(value, label: str) -> Optional[int]:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        qty = int(str(value).strip())
+    except ValueError:
+        raise ValueError(f'圍堵數量：{label}須為非負整數') from None
+    if qty < 0:
+        raise ValueError(f'圍堵數量：{label}須為非負整數')
+    return qty
+
+
+def _clean_containment(rows) -> List[Dict[str, Any]]:
+    """驗證並整理 D3 圍堵數量表；數量與處置皆空白的列（例如預設地點）不儲存。"""
+    if rows is None:
+        return []
+    if not isinstance(rows, list) or len(rows) > MAX_CONTAINMENT_ROWS:
+        raise ValueError(f'圍堵數量格式錯誤（最多 {MAX_CONTAINMENT_ROWS} 列）')
+    cleaned = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('圍堵數量格式錯誤')
+        location = str(row.get('location') or '').strip()
+        suspect = _parse_qty(row.get('suspect_qty'), '可疑數量')
+        inspected = _parse_qty(row.get('inspected_qty'), '已檢數量')
+        ng = _parse_qty(row.get('ng_qty'), '不良數量')
+        disposition = str(row.get('disposition') or '').strip()
+        if suspect is None and inspected is None and ng is None and not disposition:
+            continue
+        if not location:
+            raise ValueError('圍堵數量：有數量的列須填寫地點')
+        if suspect is not None and inspected is not None and inspected > suspect:
+            raise ValueError(f'圍堵數量（{location}）：已檢數量不可大於可疑數量')
+        if inspected is not None and ng is not None and ng > inspected:
+            raise ValueError(f'圍堵數量（{location}）：不良數量不可大於已檢數量')
+        cleaned.append({
+            'location': location, 'suspect_qty': suspect, 'inspected_qty': inspected,
+            'ng_qty': ng, 'disposition': disposition,
+        })
+    return cleaned
+
+
 def _any_d7_checked(actions) -> bool:
     return any(isinstance(a, dict) and a.get('checked') for a in actions or [])
 

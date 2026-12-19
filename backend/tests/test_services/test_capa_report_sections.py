@@ -1,6 +1,8 @@
 """8D／簡化5D 報表段落：簡化版只印實際步驟，Excel 與 PDF 共用同一份內容。"""
 from io import BytesIO
 
+import pytest
+
 from openpyxl import load_workbook
 
 from backend.services.eightd_excel import generate_8d_excel
@@ -152,3 +154,39 @@ def test_d2_why_label_means_why_it_is_a_problem():
     capa = _capa(rigor='完整8D', D2_why='違反圖面公差')
     d2 = dict(next(s.rows for s in build_d_sections(capa) if s.title.startswith('D2')))
     assert d2['Why（為何是問題）'] == '違反圖面公差'
+
+
+def test_d3_prints_containment_quantities_with_total():
+    capa = _capa(rigor='完整8D', D3_not_required=False, D3_action='全檢', D3_containment=[
+        {'location': '廠內庫存', 'suspect_qty': 600, 'inspected_qty': 600, 'ng_qty': 60, 'disposition': '隔離重工'},
+        {'location': '客戶端', 'suspect_qty': 400, 'inspected_qty': 400, 'ng_qty': 4, 'disposition': ''},
+    ])
+    d3 = dict(next(s.rows for s in build_d_sections(capa) if s.title.startswith('D3')))
+
+    assert d3['圍堵數量'] == (
+        '廠內庫存：可疑 600／已檢 600／不良 60（隔離重工）\n'
+        '客戶端：可疑 400／已檢 400／不良 4\n'
+        '合計：已檢 1000／不良 64（不良率 6.4%）'
+    )
+
+
+def test_d3_without_containment_rows_omits_quantity_row():
+    capa = _capa(rigor='完整8D', D3_not_required=False, D3_action='全檢', D3_containment=[])
+    d3 = dict(next(s.rows for s in build_d_sections(capa) if s.title.startswith('D3')))
+    assert '圍堵數量' not in d3
+
+
+@pytest.mark.parametrize('fields, expected', [
+    ({'D6_ica_status': '已解除', 'D6_ica_removed_date': '2026-12-01'}, '已解除（2026-12-01）'),
+    ({'D6_ica_status': '持續保留', 'D6_ica_keep_reason': '客戶要求'}, '持續保留：客戶要求'),
+    ({}, '尚未處置'),
+])
+def test_d6_prints_interim_action_disposition(fields, expected):
+    capa = _capa(rigor='完整8D', D3_not_required=False, D3_action='全檢', **fields)
+    d6 = dict(next(s.rows for s in build_d_sections(capa) if s.title.startswith('D6')))
+    assert d6['暫時對策處置'] == expected
+
+
+def test_d6_omits_disposition_when_no_interim_action():
+    d6 = dict(next(s.rows for s in build_d_sections(_capa()) if s.title.startswith('D6')))
+    assert '暫時對策處置' not in d6

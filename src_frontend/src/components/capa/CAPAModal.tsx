@@ -61,10 +61,11 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         d0Symptom, setD0Symptom, d0Emergency, setD0Emergency, d0Criteria, setD0Criteria, d0Severity, d0Rigor, setD0Rigor, d0Deadline, setD0Deadline,
         d1Champion, setD1Champion, d1Leader, setD1Leader, d1Members, setD1Members,
         d2What, setD2What, d2Where, setD2Where, d2When, setD2When, d2Who, setD2Who, d2Why, setD2Why, d2How, setD2How, d2HowMany, setD2HowMany,
-        d3Action, setD3Action, d3EffDate, setD3EffDate, d3Verif, setD3Verif, d3NotRequired, setD3NotRequired,
+        d3Action, setD3Action, d3EffDate, setD3EffDate, d3Verif, setD3Verif, d3NotRequired, setD3NotRequired, d3Containment, setD3Containment,
         d4Tool, setD4Tool, d4FiveWhy, setD4FiveWhy, d4Fishbone, setD4Fishbone, d4RootCause, setD4RootCause, d4EscapeCause, setD4EscapeCause,
         d5Action, setD5Action, d5EscapeAction, setD5EscapeAction, d5PlannedDate, setD5PlannedDate, d5VerifyPlan, setD5VerifyPlan,
         d6ImplDate, setD6ImplDate, d6Result, setD6Result, d6Verified, setD6Verified,
+        d6IcaStatus, setD6IcaStatus, d6IcaRemovedDate, setD6IcaRemovedDate, d6IcaKeepReason, setD6IcaKeepReason,
         d7Actions, toggleD7, updateD7Field, d7NotRequired, setD7NotRequired,
         d8Confirm, setD8Confirm, d8Recog, setD8Recog, handleClose8D,
         saveBasics, saveD0, saveD1, saveD2, saveD3, saveD4, saveD5, saveD6, saveD7,
@@ -225,6 +226,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         effectiveDate={d3EffDate} setEffectiveDate={setD3EffDate}
                                         verification={d3Verif} setVerification={setD3Verif}
                                         notRequired={d3NotRequired} setNotRequired={setD3NotRequired}
+                                        containment={d3Containment} setContainment={setD3Containment}
                                         simplified={isSimplified}
                                         readonly={isReadOnly}
                                         capaId={capa.id}
@@ -268,6 +270,11 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                                         implDate={d6ImplDate} setImplDate={setD6ImplDate}
                                         result={d6Result} setResult={setD6Result}
                                         verified={d6Verified} setVerified={setD6Verified}
+                                        interimAction={d3NotRequired ? '' : d3Action}
+                                        icaStatus={d6IcaStatus} setIcaStatus={setD6IcaStatus}
+                                        icaRemovedDate={d6IcaRemovedDate} setIcaRemovedDate={setD6IcaRemovedDate}
+                                        icaKeepReason={d6IcaKeepReason} setIcaKeepReason={setD6IcaKeepReason}
+                                        icaRequired={!isSimplified}
                                         readonly={isReadOnly}
                                         capaId={capa.id}
                                         onSave={saveD6}

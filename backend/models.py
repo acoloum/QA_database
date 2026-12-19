@@ -3266,6 +3266,8 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d3_not_required  = db.Column('D3_不需暫時對策', db.Boolean, nullable=False,
                                  default=False, server_default=db.false())
     d3 = db.Column('D3_暫時對策', db.Text, nullable=True)
+    # 各地點的圍堵數量 [{location, suspect_qty, inspected_qty, ng_qty, disposition}]（migration 65）
+    d3_containment = db.Column('D3_圍堵數量', JsonType, nullable=True)
 
     # --- D4 真因分析 ---
     d4_tool         = db.Column('D4_工具',        db.String(20), nullable=True)  # '5why'|'fishbone'|'both'
@@ -3287,6 +3289,10 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d6_result        = db.Column('D6_驗證結果',    db.Text,    nullable=True)
     d6_verified      = db.Column('D6_驗證通過',    db.Boolean, nullable=True, default=False)
     d6 = db.Column('D6_成效驗證', db.Text, nullable=True)
+    # 永久對策驗證後，D3 暫時對策的處置：已解除（附日期）或持續保留（附原因）（migration 65）
+    d6_ica_status       = db.Column('D6_暫時對策處置',     db.String(10), nullable=True)
+    d6_ica_removed_date = db.Column('D6_暫時對策解除日',   db.Date,       nullable=True)
+    d6_ica_keep_reason  = db.Column('D6_暫時對策保留原因', db.Text,       nullable=True)
 
     # --- D7 預防再發 ---
     d7_actions = db.Column('D7_橫展類型', JsonType, nullable=True)

@@ -2,6 +2,7 @@ import { Alert, Button, Col, Form, Row, Spinner } from 'react-bootstrap';
 
 import AttachmentList from '../common/AttachmentList';
 import AttachmentUploader from '../common/AttachmentUploader';
+import type { CAPAIcaStatus } from '../../types';
 
 export interface D6PaneProps {
     implDate: string;
@@ -10,6 +11,16 @@ export interface D6PaneProps {
     setResult: (v: string) => void;
     verified: boolean;
     setVerified: (v: boolean) => void;
+    /** D3 的暫時對策內容；有內容時須記錄其處置 */
+    interimAction: string;
+    icaStatus: CAPAIcaStatus | '';
+    setIcaStatus: (v: CAPAIcaStatus | '') => void;
+    icaRemovedDate: string;
+    setIcaRemovedDate: (v: string) => void;
+    icaKeepReason: string;
+    setIcaKeepReason: (v: string) => void;
+    /** 完整 8D：結案前必須完成處置 */
+    icaRequired?: boolean;
     readonly?: boolean;
     capaId: number;
     onSave: () => void;
@@ -38,6 +49,14 @@ const D6Pane = ({
     setResult,
     verified,
     setVerified,
+    interimAction,
+    icaStatus,
+    setIcaStatus,
+    icaRemovedDate,
+    setIcaRemovedDate,
+    icaKeepReason,
+    setIcaKeepReason,
+    icaRequired,
     readonly,
     capaId,
     onSave,
@@ -68,6 +87,51 @@ const D6Pane = ({
                 placeholder="請描述驗證結果…"
             />
         </Form.Group>
+        {interimAction.trim() !== '' && (
+            <fieldset className="border rounded px-3 py-2 mb-3">
+                <legend className="float-none w-auto px-1 fs-6 fw-semibold mb-1">
+                    暫時對策處置
+                    {icaRequired && <span className="text-muted small fw-normal ms-2">（完整 8D 結案前須完成）</span>}
+                </legend>
+                <div className="small text-muted mb-2" style={{ whiteSpace: 'pre-wrap' }}>
+                    D3 暫時對策：{interimAction}
+                </div>
+                <div className="mb-2">
+                    {(['已解除', '持續保留'] as const).map(option => (
+                        <Form.Check
+                            key={option}
+                            inline
+                            type="radio"
+                            name="capa-d6-ica-status"
+                            id={`capa-d6-ica-${option}`}
+                            label={option}
+                            checked={icaStatus === option}
+                            onChange={() => setIcaStatus(option)}
+                            disabled={readonly}
+                        />
+                    ))}
+                </div>
+                {icaStatus === '已解除' && (
+                    <Form.Group controlId="capa-d6-ica-removed-date" style={{ maxWidth: 240 }}>
+                        <Form.Label className="small fw-semibold">解除日期</Form.Label>
+                        <Form.Control
+                            type="date" size="sm" value={icaRemovedDate}
+                            onChange={e => setIcaRemovedDate(e.target.value)} disabled={readonly}
+                        />
+                    </Form.Group>
+                )}
+                {icaStatus === '持續保留' && (
+                    <Form.Group controlId="capa-d6-ica-keep-reason">
+                        <Form.Label className="small fw-semibold">保留原因</Form.Label>
+                        <Form.Control
+                            as="textarea" rows={2} size="sm" value={icaKeepReason}
+                            onChange={e => setIcaKeepReason(e.target.value)} disabled={readonly}
+                            placeholder="例如：客戶要求持續全檢三個月…"
+                        />
+                    </Form.Group>
+                )}
+            </fieldset>
+        )}
         <Form.Check
             type="switch"
             id="d6-verified"

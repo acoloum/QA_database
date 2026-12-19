@@ -62,6 +62,7 @@ export interface CAPADetail {
     D3_effective_date?: string | null;
     D3_verification?: string | null;
     D3_not_required?: boolean;
+    D3_containment?: CAPAContainmentRow[];
     D4_tool?: string | null;
     D4_five_why?: unknown[] | null;
     D4_fishbone?: Record<string, string[]> | null;
@@ -74,6 +75,9 @@ export interface CAPADetail {
     D6_implement_date?: string | null;
     D6_result?: string | null;
     D6_verified?: boolean;
+    D6_ica_status?: CAPAIcaStatus | null;
+    D6_ica_removed_date?: string | null;
+    D6_ica_keep_reason?: string | null;
     D7_actions?: D7Action[];
     D7_not_required?: boolean;
     tasks?: ActionTask[];
@@ -115,3 +119,14 @@ export interface VendorPerformance {
   calculated_at?: string;
 }
 
+/** D3 各地點圍堵數量 */
+export interface CAPAContainmentRow {
+    location: string;
+    suspect_qty: number | null;
+    inspected_qty: number | null;
+    ng_qty: number | null;
+    disposition: string;
+}
+
+/** D6 暫時對策處置 */
+export type CAPAIcaStatus = '已解除' | '持續保留';

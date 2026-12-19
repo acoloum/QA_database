@@ -105,11 +105,39 @@ def _d3(capa, _simple) -> ReportSection:
         if _v(capa, 'D3_action'):
             rows.append(('說明', _v(capa, 'D3_action')))
         return ReportSection('D3 暫時對策', 'Containment Action', rows)
-    return ReportSection('D3 暫時對策', 'Containment Action', [
+    rows = [
         ('暫時對策內容', _v(capa, 'D3_action')),
         ('生效日期', _v(capa, 'D3_effective_date')),
-        ('有效性驗證', _v(capa, 'D3_verification')),
-    ])
+    ]
+    containment = _containment_text(capa.get('D3_containment') or [])
+    if containment:
+        rows.append(('圍堵數量', containment))
+    rows.append(('有效性驗證', _v(capa, 'D3_verification')))
+    return ReportSection('D3 暫時對策', 'Containment Action', rows)
+
+
+def _qty(value) -> str:
+    return '-' if value is None else str(value)
+
+
+def _containment_text(rows) -> str:
+    """圍堵數量逐地點一行，最後一行為已檢／不良合計與不良率。"""
+    rows = [r for r in rows if isinstance(r, dict)]
+    if not rows:
+        return ''
+    lines = []
+    for r in rows:
+        line = (f"{r.get('location', '')}：可疑 {_qty(r.get('suspect_qty'))}"
+                f"／已檢 {_qty(r.get('inspected_qty'))}／不良 {_qty(r.get('ng_qty'))}")
+        if r.get('disposition'):
+            line += f"（{r['disposition']}）"
+        lines.append(line)
+    inspected = sum(r.get('inspected_qty') or 0 for r in rows)
+    ng = sum(r.get('ng_qty') or 0 for r in rows)
+    total = f'合計：已檢 {inspected}／不良 {ng}'
+    if inspected:
+        total += f'（不良率 {ng / inspected * 100:.1f}%）'
+    return '\n'.join([*lines, total])
 
 
 def _analysis_rows(capa) -> List[Row]:
@@ -153,12 +181,26 @@ def _d5(capa, simple) -> ReportSection:
     ])
 
 
+def _ica_text(capa) -> str:
+    status = capa.get('D6_ica_status')
+    if status == '已解除':
+        return f"已解除（{_v(capa, 'D6_ica_removed_date') or '未填日期'}）"
+    if status == '持續保留':
+        return f"持續保留：{_v(capa, 'D6_ica_keep_reason')}"
+    return '尚未處置'
+
+
 def _d6(capa, _simple) -> ReportSection:
-    return ReportSection('D6 實施與驗證', 'Implementation & Verification', [
+    rows = [
         ('實施日期', _v(capa, 'D6_implement_date')),
         ('驗證結果', _v(capa, 'D6_result')),
         ('驗證通過', '是' if capa.get('D6_verified') else '否'),
-    ])
+    ]
+    # D3 有暫時對策時，列出其解除或保留情形
+    has_interim = not capa.get('D3_not_required') and _v(capa, 'D3_action').strip()
+    if has_interim or capa.get('D6_ica_status'):
+        rows.append(('暫時對策處置', _ica_text(capa)))
+    return ReportSection('D6 實施與驗證', 'Implementation & Verification', rows)
 
 
 def _d7(capa, _simple) -> ReportSection:

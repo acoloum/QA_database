@@ -82,4 +82,23 @@ describe('useCapaDraft', () => {
     expect(result.current.stepDone(2)).toBe(true);
     expect(result.current.stepDone(0)).toBe(false);
   });
+
+  it('儲存圍堵數量後，伺服器回傳的列順序不同也不會標示未儲存', async () => {
+    const { result, rerender } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d3Containment).toHaveLength(4));
+
+    act(() => {
+      result.current.setD3Containment(result.current.d3Containment.map(r => (
+        r.location === '客戶端' ? { ...r, inspected: '40', ng: '2' } : r
+      )));
+    });
+    expect(result.current.stepDirty(3)).toBe(true);
+
+    // 後端只回傳有數量的列，重新載入後「客戶端」排到最前面
+    rerender({ current: { ...baseCapa, D3_containment: [
+      { location: '客戶端', suspect_qty: null, inspected_qty: 40, ng_qty: 2, disposition: '' },
+    ] } as CAPADetail });
+    await waitFor(() => expect(result.current.stepDirty(3)).toBe(false));
+    expect(result.current.hasUnsavedChanges).toBe(false);
+  });
 });

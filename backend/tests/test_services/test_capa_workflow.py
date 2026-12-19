@@ -553,3 +553,81 @@ def test_simplified_still_prefills_d2_what_and_requires_it(app, db_session):
 
     result = CAPAService.update_step(created['id'], {'step': 'D2', 'D2_what': ''})
     assert result['progress']['step_status']['2'] is False
+
+
+# ── D3 圍堵數量表、D6 暫時對策解除 ─────────────────────────────────────
+
+def test_d3_containment_rows_are_cleaned_and_saved(app, db_session):
+    capa = _simplified_capa(eight_d_number='CAPA-CONTAIN')
+    db_session.add(capa)
+    db_session.commit()
+
+    result = CAPAService.update_step(capa.id, {'D3_containment': [
+        {'location': ' 廠內庫存 ', 'suspect_qty': '600', 'inspected_qty': 600, 'ng_qty': 60, 'disposition': '隔離重工'},
+        {'location': '在途', 'suspect_qty': None, 'inspected_qty': '', 'ng_qty': None, 'disposition': ''},
+    ]})
+
+    assert result['D3_containment'] == [
+        {'location': '廠內庫存', 'suspect_qty': 600, 'inspected_qty': 600, 'ng_qty': 60, 'disposition': '隔離重工'},
+    ]
+
+
+@pytest.mark.parametrize('row, message', [
+    ({'location': '', 'inspected_qty': 5}, '地點'),
+    ({'location': '客戶端', 'inspected_qty': -1}, '非負整數'),
+    ({'location': '客戶端', 'inspected_qty': 'abc'}, '非負整數'),
+    ({'location': '客戶端', 'inspected_qty': 10, 'ng_qty': 11}, '不良數量'),
+    ({'location': '客戶端', 'suspect_qty': 10, 'inspected_qty': 11}, '已檢數量'),
+])
+def test_d3_containment_rejects_invalid_rows(app, db_session, row, message):
+    capa = _simplified_capa(eight_d_number='CAPA-CONTAIN-BAD')
+    db_session.add(capa)
+    db_session.commit()
+
+    with pytest.raises(ValueError, match=message):
+        CAPAService.update_step(capa.id, {'D3_containment': [row]})
+
+
+def test_new_full_8d_d6_requires_interim_action_disposition(app, db_session):
+    capa = _new_full_capa(eight_d_number='CAPA-ICA', d3_action='出貨前全檢',
+                          d4_escape_cause='流出', d5_action='對策', d5_escape_action='流出對策')
+    db_session.add(capa)
+    db_session.commit()
+
+    assert CAPAService._calc_progress(capa)['step_status']['6'] is False
+    assert '暫時對策解除' in CAPAService.get_missing_step_labels(capa.id)
+
+    # 選「已解除」但沒有日期仍未完成
+    result = CAPAService.update_step(capa.id, {'D6_ica_status': '已解除'})
+    assert result['progress']['step_status']['6'] is False
+
+    result = CAPAService.update_step(capa.id, {'D6_ica_removed_date': '2026-12-01'})
+    assert result['D6_ica_removed_date'] == '2026-12-01'
+    assert result['progress']['step_status']['6'] is True
+    assert '暫時對策解除' not in CAPAService.get_missing_step_labels(capa.id)
+
+    result = CAPAService.update_step(capa.id, {'D6_ica_status': '持續保留', 'D6_ica_keep_reason': ''})
+    assert result['progress']['step_status']['6'] is False
+    result = CAPAService.update_step(capa.id, {'D6_ica_keep_reason': '客戶要求持續全檢三個月'})
+    assert result['progress']['step_status']['6'] is True
+
+
+def test_ica_disposition_not_required_without_interim_action_or_for_simplified(app, db_session):
+    no_interim = _new_full_capa(eight_d_number='CAPA-NO-ICA', d3_action=None, d3_not_required=True)
+    simplified = _simplified_capa(eight_d_number='CAPA-5D-ICA', confirmed_steps=[])
+    legacy = _simplified_capa(eight_d_number='CAPA-LEGACY-ICA', rigor='完整8D')
+    db_session.add_all([no_interim, simplified, legacy])
+    db_session.commit()
+
+    for capa in (no_interim, simplified, legacy):
+        assert CAPAService._calc_progress(capa)['step_status']['6'] is True
+        assert '暫時對策解除' not in CAPAService.get_missing_step_labels(capa.id)
+
+
+def test_ica_status_rejects_unknown_value(app, db_session):
+    capa = _new_full_capa(eight_d_number='CAPA-ICA-BAD')
+    db_session.add(capa)
+    db_session.commit()
+
+    with pytest.raises(ValueError, match='暫時對策處置無效'):
+        CAPAService.update_step(capa.id, {'D6_ica_status': '不知道'})

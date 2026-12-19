@@ -25,6 +25,8 @@ describe('D6Pane', () => {
         setResult={noop}
         verified
         setVerified={setVerified}
+        interimAction="" icaStatus="" setIcaStatus={noop}
+        icaRemovedDate="" setIcaRemovedDate={noop} icaKeepReason="" setIcaKeepReason={noop}
         capaId={42}
         onSave={noop}
         saving={false}
@@ -39,5 +41,39 @@ describe('D6Pane', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: /確認驗證通過/ }));
     expect(setVerified).toHaveBeenCalledWith(false);
+  });
+
+  it('D3 有暫時對策時記錄處置：已解除填日期、持續保留填原因', () => {
+    const setIcaStatus = vi.fn();
+    const props = {
+      implDate: '', setImplDate: noop, result: '', setResult: noop, verified: false, setVerified: noop,
+      interimAction: '出貨前全檢', setIcaStatus, icaRemovedDate: '', setIcaRemovedDate: noop,
+      icaKeepReason: '', setIcaKeepReason: noop, icaRequired: true, capaId: 42, onSave: noop, saving: false,
+    };
+    const { rerender } = render(<D6Pane {...props} icaStatus="" />);
+
+    expect(screen.getByText('D3 暫時對策：出貨前全檢')).toBeInTheDocument();
+    expect(screen.getByText('（完整 8D 結案前須完成）')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('已解除'));
+    expect(setIcaStatus).toHaveBeenCalledWith('已解除');
+
+    rerender(<D6Pane {...props} icaStatus="已解除" />);
+    expect(screen.getByLabelText('解除日期')).toBeInTheDocument();
+
+    rerender(<D6Pane {...props} icaStatus="持續保留" />);
+    expect(screen.getByLabelText('保留原因')).toBeInTheDocument();
+    expect(screen.queryByLabelText('解除日期')).not.toBeInTheDocument();
+  });
+
+  it('沒有暫時對策時不顯示處置區塊', () => {
+    render(
+      <D6Pane
+        implDate="" setImplDate={noop} result="" setResult={noop} verified={false} setVerified={noop}
+        interimAction="" icaStatus="" setIcaStatus={noop}
+        icaRemovedDate="" setIcaRemovedDate={noop} icaKeepReason="" setIcaKeepReason={noop}
+        capaId={42} onSave={noop} saving={false}
+      />,
+    );
+    expect(screen.queryByText('暫時對策處置')).not.toBeInTheDocument();
   });
 });

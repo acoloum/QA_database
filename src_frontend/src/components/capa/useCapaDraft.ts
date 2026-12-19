@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { RIGOR_STEPS } from '../../hooks/useCapa';
-import type { CAPADetail, CAPASeverity, D7Action } from '../../types';
+import type { CAPADetail, CAPAIcaStatus, CAPASeverity, D7Action } from '../../types';
 import { createCapaDraft, type CapaDraftState } from './capaDraft';
+import { toContainmentPayload, type ContainmentDraftRow } from './capaContainment';
 
 const SEVERITY_TO_RIGOR: Record<string, string> = {
     Critical: '完整8D',
@@ -32,6 +33,7 @@ const emptyDraft: CapaDraftState = {
     d3EffDate: '',
     d3Verif: '',
     d3NotRequired: false,
+    d3Containment: [],
     d4Tool: '5why',
     d4FiveWhy: [],
     d4Fishbone: {},
@@ -44,6 +46,9 @@ const emptyDraft: CapaDraftState = {
     d6ImplDate: '',
     d6Result: '',
     d6Verified: false,
+    d6IcaStatus: '',
+    d6IcaRemovedDate: '',
+    d6IcaKeepReason: '',
     d7Actions: [],
     d7NotRequired: false,
     d8Confirm: '',
@@ -88,6 +93,7 @@ export const sectionPayload = (section: DraftSection, d: CapaDraftState): Record
             D3_effective_date: d.d3EffDate || null,
             D3_verification: d.d3Verif,
             D3_not_required: d.d3NotRequired,
+            D3_containment: toContainmentPayload(d.d3Containment),
         };
         case 'D4': return {
             D4_tool: d.d4Tool,
@@ -106,6 +112,9 @@ export const sectionPayload = (section: DraftSection, d: CapaDraftState): Record
             D6_implement_date: d.d6ImplDate || null,
             D6_result: d.d6Result,
             D6_verified: d.d6Verified,
+            D6_ica_status: d.d6IcaStatus || null,
+            D6_ica_removed_date: d.d6IcaRemovedDate || null,
+            D6_ica_keep_reason: d.d6IcaKeepReason,
         };
         case 'D7': return { D7_actions: d.d7Actions, D7_not_required: d.d7NotRequired };
         // D8 於結案時一併送出；列入比較是為了關閉視窗前提醒
@@ -270,6 +279,7 @@ export const useCapaDraft = ({
         setD3EffDate: (value: string) => setField('d3EffDate', value),
         setD3Verif: (value: string) => setField('d3Verif', value),
         setD3NotRequired: (value: boolean) => setField('d3NotRequired', value),
+        setD3Containment: (value: ContainmentDraftRow[]) => setField('d3Containment', value),
         setD4Tool: (value: string) => setField('d4Tool', value),
         setD4FiveWhy: (value: { why: string; answer: string }[]) => setField('d4FiveWhy', value),
         setD4Fishbone: (value: Record<string, string[]>) => setField('d4Fishbone', value),
@@ -282,6 +292,9 @@ export const useCapaDraft = ({
         setD6ImplDate: (value: string) => setField('d6ImplDate', value),
         setD6Result: (value: string) => setField('d6Result', value),
         setD6Verified: (value: boolean) => setField('d6Verified', value),
+        setD6IcaStatus: (value: CAPAIcaStatus | '') => setField('d6IcaStatus', value),
+        setD6IcaRemovedDate: (value: string) => setField('d6IcaRemovedDate', value),
+        setD6IcaKeepReason: (value: string) => setField('d6IcaKeepReason', value),
         setD7NotRequired: (value: boolean) => setField('d7NotRequired', value),
         setD8Confirm: (value: string) => setField('d8Confirm', value),
         setD8Recog: (value: string) => setField('d8Recog', value),
