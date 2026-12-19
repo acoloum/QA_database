@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../services/apiError';
 import type { CAPADetail } from '../../types';
 import { createCapaDraft } from './capaDraft';
-import { conflictVersion, mergeDraft, useCapaDraft } from './useCapaDraft';
+import { conflictDetails, mergeDraft, useCapaDraft } from './useCapaDraft';
 
 const baseCapa = {
   id: 1,
@@ -22,14 +22,14 @@ const baseCapa = {
 
 const conflict = (version: string) => new ApiError({
   message: '「D2 問題描述」已被編輯者乙修改', status: 409, code: 'CONFLICT',
-  details: { section: 'D2', current_version: version },
+  details: { section: 'D2', current_version: version, last_editor: '編輯者乙', last_edited_at: '12/20 14:32' },
 });
 
-describe('conflictVersion', () => {
-  it('只從分頁衝突錯誤取出最新指紋', () => {
-    expect(conflictVersion(conflict('d2-v9'))).toBe('d2-v9');
-    expect(conflictVersion(new ApiError({ message: 'x', code: 'VALIDATION_ERROR' }))).toBeNull();
-    expect(conflictVersion(new Error('x'))).toBeNull();
+describe('conflictDetails', () => {
+  it('只從分頁衝突錯誤取出最新指紋與最後修改者', () => {
+    expect(conflictDetails(conflict('d2-v9'))).toEqual({ version: 'd2-v9', editor: '編輯者乙', at: '12/20 14:32' });
+    expect(conflictDetails(new ApiError({ message: 'x', code: 'VALIDATION_ERROR' }))).toBeNull();
+    expect(conflictDetails(new Error('x'))).toBeNull();
   });
 });
 
@@ -145,6 +145,34 @@ describe('useCapaDraft', () => {
     expect(onUpdateStep).toHaveBeenLastCalledWith(1, expect.objectContaining({
       D2_what: '甲的描述', base_version: 'd2-v9',
     }));
+  });
+
+  it('儲存被拒後列出兩人都改過的欄位，可改用對方內容，存檔成功後提示消失', async () => {
+    const { result, rerender, onUpdateStep } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+    act(() => result.current.setD2What('甲的描述'));
+    onUpdateStep.mockRejectedValueOnce(conflict('d2-v9'));
+
+    await act(async () => { result.current.saveD2(); });
+    // 重新載入：乙改了 What
+    rerender({ current: {
+      ...baseCapa, D2_what: '乙的描述', section_versions: { D2: 'd2-v9', D4: 'd4-v1' },
+    } as CAPADetail });
+    await waitFor(() => expect(result.current.sectionConflict('D2')?.fields).toHaveLength(1));
+
+    const view = result.current.sectionConflict('D2');
+    expect(view).toMatchObject({ editor: '編輯者乙', at: '12/20 14:32' });
+    expect(view?.fields[0]).toMatchObject({ key: 'd2What', theirs: '乙的描述' });
+    expect(result.current.d2What).toBe('甲的描述');
+    expect(result.current.sectionConflict('D4')).toBeNull();
+
+    act(() => result.current.applyTheirs('d2What'));
+    expect(result.current.d2What).toBe('乙的描述');
+    expect(result.current.sectionConflict('D2')?.fields).toEqual([]);
+
+    onUpdateStep.mockResolvedValueOnce(undefined);
+    await act(async () => { result.current.saveD2(); });
+    expect(result.current.sectionConflict('D2')).toBeNull();
   });
 
   it('步驟完成狀態以後端的數字鍵判斷', async () => {

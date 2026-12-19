@@ -31,9 +31,10 @@ import CapaFollowUpPanel from './CapaFollowUpPanel';
 import ReopenHistory from './ReopenHistory';
 import SimilarCapaPanel from './SimilarCapaPanel';
 import CapaHistoryDialog from './CapaHistoryDialog';
+import CapaConflictAlert from './CapaConflictAlert';
 import ReportExportButtons from './ReportExportButtons';
 import PermissionAction from '../PermissionAction';
-import { useCapaDraft } from './useCapaDraft';
+import { useCapaDraft, type DraftSection } from './useCapaDraft';
 import { useAuth } from '../../context/useAuth';
 
 // ── 介面 Props ────────────────────────────────────────────────
@@ -83,6 +84,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
         d7Actions, toggleD7, updateD7Field, d7NotRequired, setD7NotRequired,
         d8Confirm, setD8Confirm, handleClose8D,
         saveBasics, saveD0, saveD1, saveD2, saveD3, saveD4, saveD5, saveD6, saveD7,
+        sectionConflict, dismissConflict, applyTheirs,
     } = draft;
 
     // 只讓正在儲存的分頁顯示轉圈；其他分頁照常可編輯、可儲存
@@ -107,6 +109,22 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
             內容已從來源預填，請確認或修改後按「儲存此步驟」，此步驟才算完成。
         </Alert>
     );
+
+    // 儲存被拒（分頁已被他人修改）時，在該分頁上方列出兩人都改過的欄位
+    const personName = (id: number) => inspectors.find(i => i.id === id)?.name ?? `人員 ${id}`;
+    const conflictNotice = (section: DraftSection) => {
+        const conflict = sectionConflict(section);
+        return conflict && (
+            <CapaConflictAlert
+                conflict={conflict}
+                personName={personName}
+                readonly={isReadOnly}
+                onApplyTheirs={applyTheirs}
+                onShowHistory={() => setShowHistory(true)}
+                onDismiss={() => dismissConflict(section)}
+            />
+        );
+    };
 
     // 切換嚴格度後原分頁可能已不在步驟內（例如 D0），改顯示第一個有效步驟
     const currentTab = steps.some(n => `d${n}` === activeTab) ? activeTab : `d${steps[0]}`;
@@ -162,6 +180,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                         />
 
                         {/* 簡化流程沒有 D0／D1 分頁：以已儲存的嚴格度判斷，切回 8D 前仍可在此儲存 */}
+                        {capa.rigor === '簡化5D' && conflictNotice('basics')}
                         {capa.rigor === '簡化5D' && (
                             <SimplifiedBasicsBar
                                 severity={d0Severity} setSeverity={handleSeverityChange}
@@ -198,6 +217,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
                             <Tab.Content>
                                 {/* ── D0 緊急應對 ──────────────────────────── */}
                                 <Tab.Pane eventKey="d0">
+                                    {conflictNotice('D0')}
                                     {prefillNotice(0)}
                                     <D0Pane
                                         symptom={d0Symptom} setSymptom={setD0Symptom}
@@ -215,6 +235,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                                 {/* ── D1 成立團隊 ──────────────────────────── */}
                                 <Tab.Pane eventKey="d1">
+                                    {conflictNotice('D1')}
                                     <D1Pane
                                         champion={d1Champion} setChampion={setD1Champion}
                                         leader={d1Leader} setLeader={setD1Leader}
@@ -228,6 +249,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                                 {/* ── D2 問題描述（5W2H）───────────────────── */}
                                 <Tab.Pane eventKey="d2">
+                                    {conflictNotice('D2')}
                                     {prefillNotice(2)}
                                     <D2Pane
                                         what={d2What} setWhat={setD2What}
@@ -248,6 +270,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                                 {/* ── D3 暫時對策 ──────────────────────────── */}
                                 <Tab.Pane eventKey="d3">
+                                    {conflictNotice('D3')}
                                     <D3Pane
                                         action={d3Action} setAction={setD3Action}
                                         effectiveDate={d3EffDate} setEffectiveDate={setD3EffDate}
@@ -264,6 +287,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                                 {/* ── D4 根本原因 ──────────────────────────── */}
                                 <Tab.Pane eventKey="d4">
+                                    {conflictNotice('D4')}
                                     <D4Pane
                                         tool={d4Tool} setTool={setD4Tool}
                                         fiveWhy={d4FiveWhy} setFiveWhy={setD4FiveWhy}
@@ -279,6 +303,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                                 {/* ── D5 永久對策 ──────────────────────────── */}
                                 <Tab.Pane eventKey="d5">
+                                    {conflictNotice('D5')}
                                     <D5Pane
                                         action={d5Action} setAction={setD5Action}
                                         escapeAction={d5EscapeAction} setEscapeAction={setD5EscapeAction}
@@ -293,6 +318,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                                 {/* ── D6 實施驗證 ──────────────────────────── */}
                                 <Tab.Pane eventKey="d6">
+                                    {conflictNotice('D6')}
                                     <D6Pane
                                         implDate={d6ImplDate} setImplDate={setD6ImplDate}
                                         result={d6Result} setResult={setD6Result}
@@ -312,6 +338,7 @@ const CAPAModal = ({ show, capaId, onHide }: CAPAModalProps) => {
 
                                 {/* ── D7 橫向展開 ──────────────────────────── */}
                                 <Tab.Pane eventKey="d7">
+                                    {conflictNotice('D7')}
                                     <D7Pane
                                         actions={d7Actions}
                                         tasks={capa.tasks ?? []}

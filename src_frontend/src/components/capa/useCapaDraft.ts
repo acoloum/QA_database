@@ -6,6 +6,7 @@ import type { CAPADetail, CAPAIcaStatus, CAPASeverity, D7Action } from '../../ty
 import { createCapaDraft, type CapaDraftState } from './capaDraft';
 import { toContainmentPayload, type ContainmentDraftRow } from './capaContainment';
 import { targetDeadline } from './capaDeadline';
+import { conflictFields, type CapaConflict, type ConflictField } from './capaConflict';
 
 const SEVERITY_TO_RIGOR: Record<string, string> = {
     Critical: '完整8D',
@@ -148,6 +149,12 @@ export const mergeDraft = (
     return merged;
 };
 
+/** 各分頁目前採用的內容指紋，以及取得該指紋當下的伺服器內容（用來找出兩人都改過的欄位） */
+interface SectionVersions {
+    versions: Record<string, string>;
+    versionBase: Partial<Record<DraftSection, CapaDraftState>>;
+}
+
 /**
  * 伺服器資料更新時決定各分頁要帶哪個內容指紋：
  * 使用者正在改、且內容與伺服器新值不同的分頁，沿用開始編輯時的指紋，
@@ -157,30 +164,59 @@ export const mergeVersions = (
     draft: CapaDraftState,
     baseline: CapaDraftState,
     next: CapaDraftState,
-    versions: Record<string, string>,
+    prev: SectionVersions,
     nextVersions: Record<string, string>,
-): Record<string, string> => {
-    const merged = { ...nextVersions };
+): SectionVersions => {
+    const versions = { ...nextVersions };
+    const versionBase: SectionVersions['versionBase'] = {};
     ALL_SECTIONS.forEach(section => {
         const editing = isSectionDirty(section, draft, baseline) && isSectionDirty(section, draft, next);
-        if (editing && versions[section]) merged[section] = versions[section];
+        if (editing && prev.versions[section]) {
+            versions[section] = prev.versions[section];
+            versionBase[section] = prev.versionBase[section] ?? baseline;
+        } else {
+            versionBase[section] = next;
+        }
     });
-    return merged;
+    return { versions, versionBase };
 };
 
-/** 儲存被拒（分頁已被他人修改）時，後端回傳的最新指紋；其他錯誤回傳 null */
-export const conflictVersion = (err: unknown): string | null => {
+const freshVersions = (next: CapaDraftState, nextVersions: Record<string, string>): SectionVersions => ({
+    versions: nextVersions,
+    versionBase: Object.fromEntries(ALL_SECTIONS.map(s => [s, next])),
+});
+
+export interface ConflictDetails {
+    version: string;
+    editor: string | null;
+    at: string | null;
+}
+
+/** 儲存被拒（分頁已被他人修改）時，後端回傳的最新指紋與最後修改者；其他錯誤回傳 null */
+export const conflictDetails = (err: unknown): ConflictDetails | null => {
     if (!(err instanceof ApiError) || err.code !== 'CONFLICT') return null;
-    const version = err.details?.current_version;
-    return typeof version === 'string' ? version : null;
+    const details = err.details ?? {};
+    if (typeof details.current_version !== 'string') return null;
+    return {
+        version: details.current_version,
+        editor: typeof details.last_editor === 'string' ? details.last_editor : null,
+        at: typeof details.last_edited_at === 'string' ? details.last_edited_at : null,
+    };
 };
 
-interface DraftStore {
+/** 提示框用：哪個分頁被他人改過、誰改的、兩人都改過哪些欄位 */
+export interface SectionConflictView {
+    editor: string | null;
+    at: string | null;
+    fields: ConflictField[];
+}
+
+interface DraftStore extends SectionVersions {
     draft: CapaDraftState;
     baseline: CapaDraftState;   // 最近一次從伺服器載入的內容
     loadedId: number | null;
-    /** 各分頁儲存時要帶的內容指紋（多人同時編輯保護） */
-    versions: Record<string, string>;
+    /** 儲存被拒的分頁；該分頁存檔成功或使用者關閉提示後移除 */
+    conflicts: Partial<Record<DraftSection, CapaConflict>>;
 }
 
 export interface UseCapaDraftParams {
@@ -200,7 +236,7 @@ export const useCapaDraft = ({
     onCloseCapa,
 }: UseCapaDraftParams) => {
     const [store, setStore] = useState<DraftStore>({
-        draft: emptyDraft, baseline: emptyDraft, loadedId: null, versions: {},
+        draft: emptyDraft, baseline: emptyDraft, loadedId: null, versions: {}, versionBase: {}, conflicts: {},
     });
     const { draft, baseline } = store;
 
@@ -223,9 +259,13 @@ export const useCapaDraft = ({
                     draft: mergeDraft(prev.draft, prev.baseline, next),
                     baseline: next,
                     loadedId: capa.id,
-                    versions: mergeVersions(prev.draft, prev.baseline, next, prev.versions, nextVersions),
+                    ...mergeVersions(prev.draft, prev.baseline, next, prev, nextVersions),
+                    conflicts: prev.conflicts,
                 }
-                : { draft: next, baseline: next, loadedId: capa.id, versions: nextVersions });
+                : {
+                    draft: next, baseline: next, loadedId: capa.id,
+                    ...freshVersions(next, nextVersions), conflicts: {},
+                });
         });
         return () => { cancelled = true; };
     }, [capa]);
@@ -259,13 +299,53 @@ export const useCapaDraft = ({
         const payload: Record<string, unknown> = { step: section, ...sectionPayload(section, draft) };
         const baseVersion = store.versions[section];
         if (baseVersion) payload.base_version = baseVersion;
-        Promise.resolve(onUpdateStep(capaId, payload)).catch(err => {
-            // 已被他人修改：改用最新指紋（畫面會重新載入並保留尚未儲存的修改），確認後再存即可
-            const latest = conflictVersion(err);
-            if (latest) {
-                setStore(prev => ({ ...prev, versions: { ...prev.versions, [section]: latest } }));
-            }
+        Promise.resolve(onUpdateStep(capaId, payload)).then(
+            () => dismissConflict(section),
+            err => {
+                // 已被他人修改：改用最新指紋（畫面會重新載入並保留尚未儲存的修改），
+                // 並記下開始編輯時的內容，提示框據此列出兩人都改過的欄位
+                const conflict = conflictDetails(err);
+                if (!conflict) return;
+                setStore(prev => ({
+                    ...prev,
+                    versions: { ...prev.versions, [section]: conflict.version },
+                    conflicts: {
+                        ...prev.conflicts,
+                        [section]: {
+                            section,
+                            editor: conflict.editor,
+                            at: conflict.at,
+                            base: prev.versionBase[section] ?? prev.baseline,
+                        },
+                    },
+                }));
+            },
+        );
+    };
+
+    const dismissConflict = (section: DraftSection) => {
+        setStore(prev => {
+            if (!prev.conflicts[section]) return prev;
+            const conflicts = { ...prev.conflicts };
+            delete conflicts[section];
+            return { ...prev, conflicts };
         });
+    };
+
+    /** 某分頁的衝突提示內容；沒有衝突時為 null（欄位清單以最新的伺服器內容即時計算） */
+    const sectionConflict = (section: DraftSection): SectionConflictView | null => {
+        const conflict = store.conflicts[section];
+        if (!conflict) return null;
+        return {
+            editor: conflict.editor,
+            at: conflict.at,
+            fields: conflictFields(conflict, draft, baseline),
+        };
+    };
+
+    /** 把某欄位換成對方（伺服器最新）的內容 */
+    const applyTheirs = (key: ConflictField['key']) => {
+        setDraft(prev => ({ ...prev, [key]: baseline[key] }));
     };
 
     const toggleD7 = (idx: number, checked: boolean) => {
@@ -313,6 +393,9 @@ export const useCapaDraft = ({
         toggleD7,
         updateD7Field,
         handleClose8D,
+        sectionConflict,
+        dismissConflict,
+        applyTheirs,
         saveD0: () => saveSection('D0'),
         // 簡化流程的基本資訊列：嚴重度、嚴格度、期限與負責人一次儲存
         saveBasics: () => saveSection('basics'),
