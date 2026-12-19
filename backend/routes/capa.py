@@ -5,7 +5,7 @@ from ..services.capa_service import CAPAService, effectiveness_filled
 from ..services.list_export import XLSX_MIMETYPE, export_filename
 from ..services.task_service import TaskService
 from ..errors import APIError
-from ..utils import auth_required, bounded_int, parse_optional_date, api_error
+from ..utils import auth_required, bounded_int, parse_optional_date, parse_optional_int, api_error
 from ..authorization import require_permission
 
 capa_bp = Blueprint('capa', __name__)
@@ -19,7 +19,7 @@ def list_capas(current_user):
     """GET /api/capas — CAPA 列表，支援多維篩選
 
     Query: source_type, status, date_from, date_to, q（關鍵字）, rigor, severity,
-           overdue=1（只看逾期）, page, per_page
+           overdue=1（只看逾期）, leader_id（負責人，品管人員代號）, page, per_page
     """
     try:
         result = CAPAService.list_capas(
@@ -60,6 +60,7 @@ def _list_filters() -> dict:
         'rigor':       request.args.get('rigor') or None,
         'severity':    request.args.get('severity') or None,
         'overdue':     request.args.get('overdue') in ('1', 'true'),
+        'leader_id':   parse_optional_int(request.args.get('leader_id'), 'leader_id'),
     }
 
 

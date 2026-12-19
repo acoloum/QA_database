@@ -282,11 +282,13 @@ class CAPAService:
         rigor: Optional[str] = None,
         severity: Optional[str] = None,
         overdue: bool = False,
+        leader_id: Optional[int] = None,
     ):
         """列表與匯出共用的篩選查詢，兩者的結果集必須一致。
 
         keyword 模糊比對 8D單號、負責人，以及來源 NCMR／客訴的單號、廠商／客戶、不良描述
-        （pg_trgm 索引見 migration 54、66）。overdue 只看進行中且已過目標結案日者。"""
+        （pg_trgm 索引見 migration 54、66）。overdue 只看進行中且已過目標結案日者。
+        leader_id 比對負責人（D1 Leader；舊單據未指定時以負責人員欄位為準，與列表顯示一致）。"""
         q = CorrectiveAction.active_query().filter(
             CorrectiveAction.eight_d_number.isnot(None)
         )
@@ -302,6 +304,11 @@ class CAPAService:
             if severity not in SEVERITY_RIGOR_MAP:
                 raise ValueError(f'嚴重度無效：{severity}')
             q = q.filter_by(d0_severity=severity)
+        if leader_id is not None:
+            q = q.filter(or_(
+                CorrectiveAction.d1_leader_id == leader_id,
+                and_(CorrectiveAction.d1_leader_id.is_(None), CorrectiveAction.owner_id == leader_id),
+            ))
         if overdue:
             q = q.filter(
                 CorrectiveAction.status == '進行中',
@@ -416,6 +423,8 @@ class CAPAService:
         # 步驟儲存若可改狀態，會跳過結案 gate、不寫結案日與稽核、也不連動來源單
         if 'status' in data or '狀態' in data:
             raise ValueError('步驟儲存不可變更狀態，請使用結案或重新開啟')
+        # 先檢查格式與人員是否存在，再套用任何欄位（不合法時資料完全不動）
+        data = _clean_step_payload(data)
 
         # 記錄使用者實際儲存過的步驟（前端各分頁儲存時會帶 step）
         step = data.get('step')
@@ -1381,6 +1390,70 @@ def _clean_containment(rows) -> List[Dict[str, Any]]:
 
 def _any_d7_checked(actions) -> bool:
     return any(isinstance(a, dict) and a.get('checked') for a in actions or [])
+
+
+MAX_CRITERIA = 20
+MAX_TEAM_MEMBERS = 30
+_PERSON_FIELDS = (('D1_champion_id', 'Champion'), ('D1_leader_id', '負責人'))
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _clean_step_payload(data: Dict[str, Any]) -> Dict[str, Any]:
+    """步驟儲存的欄位檢查：嚴重度須為既定選項、人員須存在、清單欄位格式正確。
+
+    回傳整理後的副本（空字串的人員／嚴重度視為清空、成員去重）；不合法時拋 ValueError，
+    避免錯誤值存進資料庫，或因外鍵不存在在提交時才失敗變成 500。"""
+    data = dict(data)
+
+    if 'D0_severity' in data:
+        severity = data['D0_severity'] or None
+        if severity is not None and severity not in SEVERITY_RIGOR_MAP:
+            raise ValueError(f'嚴重度無效：{severity}，必須為 {"／".join(SEVERITY_RIGOR_MAP)}')
+        data['D0_severity'] = severity
+
+    if 'D0_criteria' in data:
+        criteria = data['D0_criteria'] or []
+        if not isinstance(criteria, list) or not all(isinstance(c, str) for c in criteria):
+            raise ValueError('判斷準則格式錯誤，須為文字清單')
+        if len(criteria) > MAX_CRITERIA:
+            raise ValueError(f'判斷準則最多 {MAX_CRITERIA} 條')
+        data['D0_criteria'] = criteria
+
+    person_ids: Dict[str, int] = {}
+    for key, label in _PERSON_FIELDS:
+        if key not in data:
+            continue
+        value = data[key]
+        if value in (None, ''):
+            data[key] = None
+            continue
+        if not _is_int(value):
+            raise ValueError(f'{label}格式錯誤')
+        person_ids[label] = value
+
+    members: List[int] = []
+    if 'D1_members' in data:
+        raw = data['D1_members'] or []
+        if not isinstance(raw, list) or not all(_is_int(m) for m in raw):
+            raise ValueError('團隊成員格式錯誤，須為人員代號清單')
+        members = list(dict.fromkeys(raw))   # 去重、保留順序
+        if len(members) > MAX_TEAM_MEMBERS:
+            raise ValueError(f'團隊成員最多 {MAX_TEAM_MEMBERS} 人')
+        data['D1_members'] = members
+
+    wanted = set(person_ids.values()) | set(members)
+    if wanted:
+        existing = {i for (i,) in db.session.query(Inspector.id).filter(Inspector.id.in_(wanted))}
+        for label, pid in person_ids.items():
+            if pid not in existing:
+                raise ValueError(f'{label}不存在（人員代號 {pid}）')
+        unknown = [m for m in members if m not in existing]
+        if unknown:
+            raise ValueError(f'團隊成員不存在（人員代號 {"、".join(map(str, unknown))}）')
+    return data
 
 
 def _setif(obj, attr: str, data: dict, key: str, transform=None) -> None:

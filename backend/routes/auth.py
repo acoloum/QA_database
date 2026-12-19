@@ -79,6 +79,7 @@ def login():
         'role': user.role,
         'permissions': permissions,
         'display_name': _display_name(user),
+        'inspector_id': user.inspector_id,
     })
 
 @auth_bp.route('/api/verify-token', methods=['GET'])

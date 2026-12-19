@@ -107,3 +107,38 @@ def test_list_route_and_export_share_filters(client, db_session, capas):
 
     bad = client.get('/api/capas', query_string={'severity': 'Low'}, headers=headers)
     assert bad.status_code == 400
+
+
+def test_leader_filter_uses_owner_for_legacy_capa(app, db_session, capas):
+    a, b, c = capas
+    other = Inspector(name='陳大華')
+    db_session.add(other)
+    db_session.flush()
+    b.owner_id = other.id            # 舊單據：沒有 D1 Leader，只有負責人員
+    c.d1_leader_id = other.id
+    c.owner_id = a.d1_leader_id      # 有 Leader 時以 Leader 為準，負責人員不算
+    db_session.commit()
+
+    assert _numbers(leader_id=a.d1_leader_id) == ['CAPA-KW-001']
+    assert _numbers(leader_id=other.id) == ['CAPA-KW-002', 'CAPA-KW-003']
+    assert _numbers(leader_id=other.id, status='進行中') == ['CAPA-KW-002']
+    assert _numbers(leader_id=999999) == []
+
+
+def test_leader_filter_via_route_and_export(client, db_session, capas):
+    a, _, _ = capas
+    user = User(username='capa_leader_filter', password='pw', role='admin', is_active=True)
+    db_session.add(user)
+    db_session.commit()
+    headers = {'Authorization': f'Bearer {generate_token(user.id, user.username, user.role, user.token_version)}'}
+
+    listed = client.get('/api/capas', query_string={'leader_id': a.d1_leader_id}, headers=headers)
+    assert [row['no'] for row in listed.get_json()['data']] == ['CAPA-KW-001']
+
+    exported = client.get('/api/capas/export', query_string={'leader_id': a.d1_leader_id}, headers=headers)
+    sheet = load_workbook(BytesIO(exported.data)).active
+    assert [row[0] for row in sheet.iter_rows(min_row=2, values_only=True) if row[0]] == ['CAPA-KW-001']
+
+    bad = client.get('/api/capas', query_string={'leader_id': 'abc'}, headers=headers)
+    assert bad.status_code == 400
+    assert 'leader_id' in bad.get_json()['error']['message']

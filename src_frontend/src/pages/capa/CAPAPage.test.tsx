@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import CAPAPage from './CAPAPage';
@@ -20,9 +20,17 @@ vi.mock('../../hooks/useCapa', () => ({
   useDeleteCapa: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
+const authState = vi.hoisted(() => ({ inspectorId: null as number | null }));
 vi.mock('../../context/useAuth', () => ({
-  useAuth: () => ({ hasPermission: () => true }),
+  useAuth: () => ({ hasPermission: () => true, user: { inspector_id: authState.inspectorId } }),
 }));
+
+vi.mock('../../hooks/useInspectors', () => ({
+  useInspectors: () => ({ data: [{ id: 3, name: '王小明' }, { id: 7, name: '陳大華' }] }),
+}));
+
+/** 顯示目前網址參數，用來確認篩選條件寫回網址 */
+const LocationProbe = () => <div data-testid="location">{decodeURIComponent(useLocation().search)}</div>;
 
 const listItem = (id: number, status: string) => ({
   id, no: `CAPA-${id}`, source_type: 'ncmr', source_id: id, rigor: '簡化5D', status,
@@ -43,7 +51,7 @@ const renderPage = (initialEntry: string) => {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
-          <Route path="/capa" element={<CAPAPage />} />
+          <Route path="/capa" element={<><CAPAPage /><LocationProbe /></>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -55,7 +63,44 @@ describe('CAPAPage', () => {
     renderPage('/capa?editId=42');
 
     expect(screen.getByTestId('capa-modal')).toHaveTextContent('CAPA 42');
-    await waitFor(() => expect(window.location.search).toBe(''));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^$/));
+  });
+
+  it('開啟 CAPA 的參數清掉後，篩選條件仍保留在網址上', async () => {
+    renderPage('/capa?openId=5&status=進行中');
+
+    expect(screen.getByTestId('capa-modal')).toHaveTextContent('CAPA 5');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?status=進行中'));
+    expect(listState.lastParams.status).toBe('進行中');
+  });
+
+  it('從網址還原篩選條件與頁碼，「我負責的」換成帳號對應的品管人員', () => {
+    authState.inspectorId = 7;
+    renderPage('/capa?status=進行中&leader=me&overdue=1&page=3');
+
+    expect(listState.lastParams).toMatchObject({ status: '進行中', leader_id: 7, overdue: '1', page: 3 });
+    expect(screen.getByLabelText('負責人')).toHaveValue('me');
+    expect(screen.getByLabelText('只看逾期')).toBeChecked();
+    authState.inspectorId = null;
+  });
+
+  it('帳號沒有對應品管人員時不顯示「我負責的」，網址上的 me 也不套用', () => {
+    renderPage('/capa?leader=me');
+
+    expect(screen.queryByRole('option', { name: '我負責的' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('負責人')).toHaveValue('');
+    expect(listState.lastParams.leader_id).toBeUndefined();
+  });
+
+  it('改篩選條件寫回網址並回到第 1 頁，清除篩選全部拿掉', async () => {
+    renderPage('/capa?page=4&severity=Minor');
+
+    fireEvent.change(screen.getByLabelText('負責人'), { target: { value: '3' } });
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?severity=Minor&leader=3'));
+    expect(listState.lastParams).toMatchObject({ leader_id: 3, severity: 'Minor', page: 1 });
+
+    fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^$/));
   });
 
   it('does not open modal for invalid query params', () => {

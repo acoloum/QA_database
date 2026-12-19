@@ -15,11 +15,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         userId: string,
         role: string = 'user',
         permissions: Record<string, boolean> = {},
-        displayName: string | null = null
+        displayName: string | null = null,
+        inspectorId: number | null = null
     ) => {
         localStorage.setItem('authToken', token);
         localStorage.setItem('username', username);
-        setUser({ username, user_id: userId, role, permissions, display_name: displayName });
+        setUser({ username, user_id: userId, role, permissions, display_name: displayName, inspector_id: inspectorId });
         setIsAuthenticated(true);
     };
 
@@ -46,7 +47,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                     user_id: response.data.user_id,
                     role: response.data.role ?? 'user',
                     permissions: response.data.permissions ?? {},
-                    display_name: response.data.display_name ?? null
+                    display_name: response.data.display_name ?? null,
+                    inspector_id: response.data.inspector_id ?? null
                 });
                 setIsAuthenticated(true);
             } else {

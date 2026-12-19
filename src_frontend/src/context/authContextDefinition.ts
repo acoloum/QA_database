@@ -8,7 +8,8 @@ export interface AuthContextType extends AuthState {
         userId: string,
         role?: string,
         permissions?: Record<string, boolean>,
-        displayName?: string | null
+        displayName?: string | null,
+        inspectorId?: number | null
     ) => void;
     logout: () => void;
     checkAuth: () => Promise<void>;

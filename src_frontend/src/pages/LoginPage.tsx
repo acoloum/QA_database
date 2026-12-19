@@ -24,7 +24,8 @@ const LoginPage = () => {
                     res.data.user_id,
                     res.data.role,
                     res.data.permissions,
-                    res.data.display_name
+                    res.data.display_name,
+                    res.data.inspector_id ?? null
                 );
                 navigate('/', { replace: true });
             } else {

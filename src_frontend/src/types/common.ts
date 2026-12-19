@@ -11,6 +11,8 @@ export interface User {
     role: string;
     permissions?: Record<string, boolean>;
     display_name?: string | null;
+    /** 帳號對應的品管人員（CAPA「我負責的」篩選用；未對應為 null） */
+    inspector_id?: number | null;
 }
 
 export interface AuthState {
@@ -26,6 +28,7 @@ export interface LoginResponse {
     role: string;
     permissions?: Record<string, boolean>;
     display_name?: string | null;
+    inspector_id?: number | null;
     error?: string;
 }
 
@@ -36,6 +39,7 @@ export interface VerifyTokenResponse {
     role: string;
     permissions?: Record<string, boolean>;
     display_name?: string | null;
+    inspector_id?: number | null;
 }
 
 export interface UserRecord {

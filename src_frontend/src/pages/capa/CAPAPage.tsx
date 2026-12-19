@@ -11,7 +11,12 @@ import CAPAModal from '../../components/capa/CAPAModal';
 import ConfirmActionModal, { type ConfirmActionState } from '../../components/common/ConfirmActionModal';
 import PaginationBar from '../../components/common/PaginationBar';
 import type { CAPAListItem } from '../../types';
-import { deadlineBadge, parseCapaOpenId } from './capaPageUtils';
+import {
+    OPEN_PARAMS, applyCapaFilters, clearCapaFilters, deadlineBadge, parseCapaOpenId, readCapaFilters,
+    type CapaFilters,
+} from './capaPageUtils';
+import { useAuth } from '../../context/useAuth';
+import { useInspectors } from '../../hooks/useInspectors';
 import { VERDICT_VARIANT, followUpBadge } from '../../components/capa/capaFollowUp';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import PermissionAction from '../../components/PermissionAction';
@@ -61,21 +66,23 @@ const DeadlineCell = ({ deadline, days }: { deadline?: string | null; days?: num
 
 const CAPAPage = () => {
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const initialOpenId = parseCapaOpenId(searchParams);
+    const { user } = useAuth();
+    const myInspectorId = user?.inspector_id ?? null;
+    const { data: inspectors = [] } = useInspectors();
 
-    // 篩選
-    const [sourceType,  setSourceType]  = useState('');
-    const [statusFilter, setStatusFilter] = useState('');
-    const [dateFrom,    setDateFrom]    = useState('');
-    const [dateTo,      setDateTo]      = useState('');
-    const [keyword,     setKeyword]     = useState('');
-    const [rigor,       setRigor]       = useState('');
-    const [severity,    setSeverity]    = useState('');
-    const [overdueOnly, setOverdueOnly] = useState(false);
-    const [page,        setPage]        = useState(1);
+    // 篩選條件存在網址上：換頁回來、重新整理或分享連結都會保留（以 replace 更新，不塞爆上一頁紀錄）
+    const filters = readCapaFilters(searchParams);
+    const { sourceType, status: statusFilter, dateFrom, dateTo, keyword, rigor, severity,
+        leader, overdue: overdueOnly, page } = filters;
+    const updateFilters = (patch: Partial<CapaFilters>) =>
+        setSearchParams(prev => applyCapaFilters(prev, patch), { replace: true });
+    const setPage = (p: number) => updateFilters({ page: p });
     // 關鍵字防抖：輸入框即時顯示，停止輸入後才送出查詢
     const debouncedKeyword = useDebouncedValue(keyword.trim());
+    // 「我負責的」需要帳號有對應品管人員；沒有時不套用
+    const leaderId = leader === 'me' ? myInspectorId : (Number(leader) || null);
 
     // Modal
     const [showModal, setShowModal] = useState(initialOpenId !== null);
@@ -95,9 +102,14 @@ const CAPAPage = () => {
             });
         }
         if (hasOpenParam) {
-            navigate('/capa', { replace: true });
+            // 只拿掉開啟用的參數，篩選條件保留
+            setSearchParams(prev => {
+                const next = new URLSearchParams(prev);
+                OPEN_PARAMS.forEach(p => next.delete(p));
+                return next;
+            }, { replace: true });
         }
-    }, [searchParams, navigate]);
+    }, [searchParams, setSearchParams]);
 
     const params = {
         source_type: sourceType  || undefined,
@@ -108,6 +120,7 @@ const CAPAPage = () => {
         rigor:       rigor       || undefined,
         severity:    severity    || undefined,
         overdue:     overdueOnly ? '1' as const : undefined,
+        leader_id:   leaderId ?? undefined,
         page,
         per_page: PAGE_SIZE,
     };
@@ -129,17 +142,7 @@ const CAPAPage = () => {
             onConfirm: () => deleteMutation.mutateAsync(item.id),
         });
     };
-    const handleReset = () => {
-        setSourceType('');
-        setStatusFilter('');
-        setDateFrom('');
-        setDateTo('');
-        setKeyword('');
-        setRigor('');
-        setSeverity('');
-        setOverdueOnly(false);
-        setPage(1);
-    };
+    const handleReset = () => setSearchParams(prev => clearCapaFilters(prev), { replace: true });
 
     return (
         <Container fluid className="py-4">
@@ -179,13 +182,13 @@ const CAPAPage = () => {
                                 maxLength={100}
                                 placeholder="8D 單號、來源單號、廠商／客戶、不良描述、負責人"
                                 value={keyword}
-                                onChange={e => { setKeyword(e.target.value); setPage(1); }}
+                                onChange={e => updateFilters({ keyword: e.target.value })}
                             />
                         </Col>
                         <Col xs={6} md={2}>
                             <Form.Label className="small mb-1">來源類型</Form.Label>
                             <Form.Select size="sm" value={sourceType}
-                                onChange={e => { setSourceType(e.target.value); setPage(1); }}>
+                                onChange={e => updateFilters({ sourceType: e.target.value })}>
                                 <option value="">全部</option>
                                 <option value="ncmr">NCMR</option>
                                 <option value="complaint">客訴</option>
@@ -194,7 +197,7 @@ const CAPAPage = () => {
                         <Col xs={6} md={2}>
                             <Form.Label className="small mb-1">狀態</Form.Label>
                             <Form.Select size="sm" value={statusFilter}
-                                onChange={e => { setStatusFilter(e.target.value); setPage(1); }}>
+                                onChange={e => updateFilters({ status: e.target.value })}>
                                 <option value="">全部</option>
                                 <option value="進行中">進行中</option>
                                 <option value="已結案">已結案</option>
@@ -203,7 +206,7 @@ const CAPAPage = () => {
                         <Col xs={6} md={2}>
                             <Form.Label className="small mb-1">嚴格度</Form.Label>
                             <Form.Select size="sm" value={rigor} aria-label="嚴格度"
-                                onChange={e => { setRigor(e.target.value); setPage(1); }}>
+                                onChange={e => updateFilters({ rigor: e.target.value })}>
                                 <option value="">全部</option>
                                 <option value="完整8D">完整8D</option>
                                 <option value="簡化5D">簡化5D</option>
@@ -212,7 +215,7 @@ const CAPAPage = () => {
                         <Col xs={6} md={2}>
                             <Form.Label className="small mb-1">嚴重度</Form.Label>
                             <Form.Select size="sm" value={severity} aria-label="嚴重度"
-                                onChange={e => { setSeverity(e.target.value); setPage(1); }}>
+                                onChange={e => updateFilters({ severity: e.target.value })}>
                                 <option value="">全部</option>
                                 <option value="Critical">Critical</option>
                                 <option value="Major">Major</option>
@@ -222,12 +225,22 @@ const CAPAPage = () => {
                         <Col xs={6} md={2}>
                             <Form.Label className="small mb-1">建立日期（起）</Form.Label>
                             <Form.Control type="date" size="sm" value={dateFrom}
-                                onChange={e => { setDateFrom(e.target.value); setPage(1); }} />
+                                onChange={e => updateFilters({ dateFrom: e.target.value })} />
                         </Col>
                         <Col xs={6} md={2}>
                             <Form.Label className="small mb-1">建立日期（迄）</Form.Label>
                             <Form.Control type="date" size="sm" value={dateTo}
-                                onChange={e => { setDateTo(e.target.value); setPage(1); }} />
+                                onChange={e => updateFilters({ dateTo: e.target.value })} />
+                        </Col>
+                        <Col xs={6} md={2}>
+                            <Form.Label htmlFor="capa-leader" className="small mb-1">負責人</Form.Label>
+                            <Form.Select id="capa-leader" size="sm"
+                                value={leader === 'me' && !myInspectorId ? '' : leader}
+                                onChange={e => updateFilters({ leader: e.target.value })}>
+                                <option value="">全部</option>
+                                {myInspectorId && <option value="me">我負責的</option>}
+                                {inspectors.map(i => <option key={i.id} value={String(i.id)}>{i.name}</option>)}
+                            </Form.Select>
                         </Col>
                         <Col xs={6} md={2} className="pb-1 text-nowrap">
                             <Form.Check
@@ -235,7 +248,7 @@ const CAPAPage = () => {
                                 id="capa-overdue-only"
                                 label="只看逾期"
                                 checked={overdueOnly}
-                                onChange={e => { setOverdueOnly(e.target.checked); setPage(1); }}
+                                onChange={e => updateFilters({ overdue: e.target.checked })}
                             />
                         </Col>
                         <Col xs={6} md={2}>

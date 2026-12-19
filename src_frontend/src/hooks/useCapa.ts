@@ -16,6 +16,8 @@ export interface CapaListParams {
     severity?: string;
     /** '1'：只看進行中且已過目標結案日 */
     overdue?: '1';
+    /** 負責人（品管人員代號） */
+    leader_id?: number;
     page?: number;
     per_page?: number;
 }
