@@ -4,6 +4,7 @@ import AttachmentList from '../common/AttachmentList';
 import AttachmentUploader from '../common/AttachmentUploader';
 import type { CAPASeverity } from '../../types';
 import { RIGOR_OPTIONS, SEVERITY_OPTIONS } from './capaOptions';
+import { TARGET_DEADLINE_HINT } from './capaDeadline';
 
 export interface D0PaneProps {
     symptom: string;
@@ -132,8 +133,9 @@ const D0Pane = ({
                 </Col>
                 <Col md={4}>
                     <Form.Group controlId="capa-d0-deadline">
-                        <Form.Label className="fw-semibold">客戶要求結案日</Form.Label>
+                        <Form.Label className="fw-semibold">目標結案日</Form.Label>
                         <Form.Control type="date" value={deadline} onChange={e => setDeadline(e.target.value)} disabled={readonly} />
+                        {!readonly && <Form.Text className="text-muted">{TARGET_DEADLINE_HINT}</Form.Text>}
                     </Form.Group>
                 </Col>
             </Row>

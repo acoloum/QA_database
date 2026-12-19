@@ -1,7 +1,7 @@
 """8D／簡化5D 報表的段落內容（Excel 與 PDF 共用）。
 
 輸入是 CAPAService._to_dict() 的 dict。哪些 D 步驟要印由嚴格度決定（capa_service.rigor_steps），
-簡化5D 另外省略空白的選填列，並把負責人、要求結案日移到基本資訊。
+簡化5D 另外省略空白的選填列，並把負責人、目標結案日移到基本資訊。
 """
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Tuple
@@ -62,7 +62,7 @@ def build_meta_rows(capa: Dict[str, Any]) -> List[Row]:
         # 簡化流程沒有 D0／D1 段落，負責人與期限放在基本資訊
         rows[4:4] = [
             ('負責人', _v(capa, 'D1_leader_name')),
-            ('要求結案日', _v(capa, 'D0_deadline')),
+            ('目標結案日', _v(capa, 'D0_deadline')),
         ]
     return rows
 
@@ -73,7 +73,7 @@ def _d0(capa, _simple) -> ReportSection:
         ('症狀描述', _v(capa, 'D0_symptom')),
         ('緊急應對措施', _v(capa, 'D0_emergency_action')),
         ('判斷準則', '、'.join(criteria)),
-        ('客戶要求結案日', _v(capa, 'D0_deadline')),
+        ('目標結案日', _v(capa, 'D0_deadline')),
     ])
 
 

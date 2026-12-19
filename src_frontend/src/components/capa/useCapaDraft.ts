@@ -4,6 +4,7 @@ import { RIGOR_STEPS } from '../../hooks/useCapa';
 import type { CAPADetail, CAPAIcaStatus, CAPASeverity, D7Action } from '../../types';
 import { createCapaDraft, type CapaDraftState } from './capaDraft';
 import { toContainmentPayload, type ContainmentDraftRow } from './capaContainment';
+import { targetDeadline } from './capaDeadline';
 
 const SEVERITY_TO_RIGOR: Record<string, string> = {
     Critical: '完整8D',
@@ -189,11 +190,21 @@ export const useCapaDraft = ({
     }, [capa]);
 
     const handleSeverityChange = (value: CAPASeverity | '') => {
-        setDraft(prev => ({
-            ...prev,
-            d0Severity: value,
-            d0Rigor: value && !isClosed ? SEVERITY_TO_RIGOR[value] ?? '完整8D' : prev.d0Rigor,
-        }));
+        const opened = capa?.created_at;
+        setDraft(prev => {
+            // 目標結案日仍是舊嚴重度自動帶入的值（或空白）才跟著重算；手動改過的保留（與後端規則一致）
+            const followsSeverity = !prev.d0Deadline
+                || prev.d0Deadline === targetDeadline(opened, prev.d0Severity);
+            const nextDeadline = value && !isClosed && followsSeverity
+                ? targetDeadline(opened, value) || prev.d0Deadline
+                : prev.d0Deadline;
+            return {
+                ...prev,
+                d0Severity: value,
+                d0Rigor: value && !isClosed ? SEVERITY_TO_RIGOR[value] ?? '完整8D' : prev.d0Rigor,
+                d0Deadline: nextDeadline,
+            };
+        });
     };
 
     const steps = useMemo(

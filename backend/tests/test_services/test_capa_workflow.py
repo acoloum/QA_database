@@ -709,3 +709,59 @@ def test_close_blocked_when_new_capa_verified_without_result(client, db_session)
     response = client.post(f'/api/capas/{capa.id}/close', json={'D8_confirmation': '結案'}, headers=headers)
     assert response.status_code == 409
     assert 'D6' in response.get_json()['error']['message']
+
+
+# ── 目標結案日依嚴重度帶入 ───────────────────────────────────────────
+
+@pytest.mark.parametrize('severity, days', [('Critical', 14), ('Major', 30), ('Minor', 45)])
+def test_create_sets_target_deadline_by_severity(app, db_session, severity, days):
+    ncmr = NCMR(ncmr_number=f'NCMR-DL-{severity}', source='進料', description='外徑超差', status='待處理')
+    db_session.add(ncmr)
+    db_session.commit()
+
+    created = CAPAService.create_from_source('ncmr', ncmr.id, severity=severity)
+
+    expected = datetime.date.today() + datetime.timedelta(days=days)
+    assert created['D0_deadline'] == expected.isoformat()
+
+
+def _capa_opened_on(opened: datetime.date, **overrides):
+    return _simplified_capa(
+        created_at=datetime.datetime.combine(opened, datetime.time(9, 30)), **overrides,
+    )
+
+
+def test_severity_change_recomputes_auto_deadline(app, db_session):
+    opened = datetime.date(2026, 12, 1)
+    capa = _capa_opened_on(opened, eight_d_number='CAPA-DL-AUTO', d0_severity='Minor',
+                           d0_deadline=opened + datetime.timedelta(days=45))
+    db_session.add(capa)
+    db_session.commit()
+
+    result = CAPAService.update_step(capa.id, {'D0_severity': 'Critical'})
+
+    assert result['D0_deadline'] == '2026-12-15'
+
+
+def test_severity_change_fills_empty_deadline(app, db_session):
+    capa = _capa_opened_on(datetime.date(2026, 12, 1), eight_d_number='CAPA-DL-EMPTY',
+                           d0_severity=None, d0_deadline=None)
+    db_session.add(capa)
+    db_session.commit()
+
+    result = CAPAService.update_step(capa.id, {'D0_severity': 'Major'})
+
+    assert result['D0_deadline'] == '2026-12-31'
+
+
+def test_severity_change_keeps_manual_or_explicit_deadline(app, db_session):
+    manual = _capa_opened_on(datetime.date(2026, 12, 1), eight_d_number='CAPA-DL-MANUAL',
+                             d0_severity='Minor', d0_deadline=datetime.date(2026, 12, 20))
+    explicit = _capa_opened_on(datetime.date(2026, 12, 1), eight_d_number='CAPA-DL-EXPLICIT',
+                               d0_severity='Minor', d0_deadline=datetime.date(2027, 1, 15))
+    db_session.add_all([manual, explicit])
+    db_session.commit()
+
+    assert CAPAService.update_step(manual.id, {'D0_severity': 'Critical'})['D0_deadline'] == '2026-12-20'
+    result = CAPAService.update_step(explicit.id, {'D0_severity': 'Critical', 'D0_deadline': '2027-01-05'})
+    assert result['D0_deadline'] == '2027-01-05'

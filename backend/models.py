@@ -3237,6 +3237,7 @@ class CorrectiveAction(SoftDeleteMixin, db.Model):
     d0_symptom   = db.Column('D0_症狀描述',   db.Text, nullable=True)
     d0_criteria  = db.Column('D0_判斷準則',   JsonType,   nullable=True)   # list of strings
     d0_severity  = db.Column('D0_嚴重度',     db.String(20), nullable=True)  # Critical|Major|Minor
+    # 目標結案日：開立時依嚴重度帶入，可手動修改（欄位名沿用舊稱「客戶要求結案日」）
     d0_deadline  = db.Column('D0_客戶要求結案日', db.Date, nullable=True)
     d0_emergency_action = db.Column('D0_緊急應對措施', db.Text, nullable=True)   # migration 64
 

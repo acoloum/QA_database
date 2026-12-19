@@ -51,7 +51,7 @@ def test_simplified_report_only_prints_simplified_steps():
     ]
     meta = dict(build_meta_rows(capa))
     assert meta['負責人'] == '王小明'
-    assert meta['要求結案日'] == '2026-12-31'
+    assert meta['目標結案日'] == '2026-12-31'
 
 
 def test_simplified_sections_skip_empty_optional_rows():

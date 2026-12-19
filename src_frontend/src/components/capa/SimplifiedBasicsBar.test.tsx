@@ -35,7 +35,7 @@ describe('SimplifiedBasicsBar', () => {
     renderBar({ setLeader, setRigor, onSave });
 
     expect(screen.getByLabelText('嚴重度')).toHaveValue('Minor');
-    expect(screen.getByLabelText('要求結案日')).toBeInTheDocument();
+    expect(screen.getByLabelText('目標結案日')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/負責人/), { target: { value: '5' } });
     expect(setLeader).toHaveBeenCalledWith(5);

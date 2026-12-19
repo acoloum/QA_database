@@ -83,6 +83,28 @@ describe('useCapaDraft', () => {
     expect(result.current.stepDone(0)).toBe(false);
   });
 
+  it('改嚴重度時，自動帶入的目標結案日跟著重算；手動改過的保留', async () => {
+    const opened = { ...baseCapa, created_at: '2026-12-01T09:30:00', D0_severity: 'Minor', D0_deadline: '2027-01-15' } as CAPADetail;
+    const { result } = setup(opened);
+    await waitFor(() => expect(result.current.d0Deadline).toBe('2027-01-15'));
+
+    act(() => result.current.handleSeverityChange('Critical'));
+    expect(result.current.d0Deadline).toBe('2026-12-15');
+
+    act(() => result.current.setD0Deadline('2026-12-20'));
+    act(() => result.current.handleSeverityChange('Major'));
+    expect(result.current.d0Deadline).toBe('2026-12-20');
+  });
+
+  it('目標結案日空白時，選嚴重度即帶入', async () => {
+    const opened = { ...baseCapa, created_at: '2026-12-01T09:30:00', D0_severity: null, D0_deadline: null } as unknown as CAPADetail;
+    const { result } = setup(opened);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+
+    act(() => result.current.handleSeverityChange('Major'));
+    expect(result.current.d0Deadline).toBe('2026-12-31');
+  });
+
   it('儲存圍堵數量後，伺服器回傳的列順序不同也不會標示未儲存', async () => {
     const { result, rerender } = setup(baseCapa);
     await waitFor(() => expect(result.current.d3Containment).toHaveLength(4));

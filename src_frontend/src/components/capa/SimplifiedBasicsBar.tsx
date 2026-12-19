@@ -3,6 +3,7 @@ import { Badge, Button, Card, Col, Form, Row, Spinner } from 'react-bootstrap';
 import type { CAPASeverity } from '../../types';
 import { groupInspectors, inspectorLabel, type InspectorItem } from './capaInspectors';
 import { RIGOR_OPTIONS, SEVERITY_OPTIONS } from './capaOptions';
+import { TARGET_DEADLINE_HINT } from './capaDeadline';
 
 export interface SimplifiedBasicsBarProps {
     severity: CAPASeverity | '';
@@ -101,10 +102,11 @@ const SimplifiedBasicsBar = ({
                     </Col>
                     <Col md={2}>
                         <Form.Group controlId="capa-basic-deadline">
-                            <Form.Label className="small fw-semibold mb-1">要求結案日</Form.Label>
+                            <Form.Label className="small fw-semibold mb-1">目標結案日</Form.Label>
                             <Form.Control
                                 size="sm"
                                 type="date"
+                                title={TARGET_DEADLINE_HINT}
                                 value={deadline}
                                 onChange={e => setDeadline(e.target.value)}
                                 disabled={readonly}

@@ -42,7 +42,7 @@ describe('D0Pane', () => {
     expect(screen.getByLabelText('緊急應對措施')).toBeInTheDocument();
     expect(screen.getByLabelText('嚴重度')).toBeInTheDocument();
     expect(screen.getByLabelText('嚴格度（可 Override）')).toBeInTheDocument();
-    expect(screen.getByLabelText('客戶要求結案日')).toBeInTheDocument();
+    expect(screen.getByLabelText('目標結案日')).toBeInTheDocument();
     expect(screen.getByText('附件列表 D0')).toBeInTheDocument();
     expect(screen.getByText('附件上傳 D0')).toBeInTheDocument();
 

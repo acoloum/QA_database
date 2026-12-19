@@ -169,7 +169,7 @@ const CAPAPage = () => {
                                     <th>嚴格度</th>
                                     <th>嚴重度</th>
                                     <th>負責人</th>
-                                    <th>客戶要求結案日</th>
+                                    <th>目標結案日</th>
                                     <th>進度</th>
                                     <th>狀態</th>
                                     <th style={{ width: '120px' }}>操作</th>

@@ -59,7 +59,7 @@ def export_capas(current_user):
 @auth_required
 @require_permission('capa.view')
 def overdue_capas(current_user):
-    """GET /api/capas/overdue — 依 D0 客戶要求結案日計算逾期 CAPA"""
+    """GET /api/capas/overdue — 依 D0 目標結案日計算逾期 CAPA"""
     from datetime import date
     from sqlalchemy.orm import joinedload
     from ..models import CorrectiveAction

@@ -1,5 +1,5 @@
 """CAPA 服務 — D0-D8 完整 8D 流程、gate 機制、D7 任務產生、AIAG 報表"""
-from datetime import datetime, date, timezone
+from datetime import datetime, date, timedelta, timezone
 from io import BytesIO
 from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import joinedload
@@ -16,6 +16,13 @@ SEVERITY_RIGOR_MAP = {
     'Critical': '完整8D',
     'Major':    '完整8D',
     'Minor':    '簡化5D',
+}
+
+# 嚴重度 → 目標結案天數（自開立日起算；前端 capaDeadline.ts 需保持一致）
+SEVERITY_TARGET_DAYS = {
+    'Critical': 14,
+    'Major':    30,
+    'Minor':    45,
 }
 
 VALID_SOURCE_TYPES = {'ncmr', 'complaint'}
@@ -116,6 +123,7 @@ class CAPAService:
             confirmed_steps = [],   # 預填的 D0／D2 需使用者儲存後才算完成
             d0_symptom     = symptom,
             d0_severity    = severity,
+            d0_deadline    = target_deadline(date.today(), severity),
             # D2 從來源預填
             d2_what        = d2_what,
             d2_who         = d2_who,
@@ -272,7 +280,7 @@ class CAPAService:
         ('8D單號', 20), ('來源類型', 9), ('來源單號', 20), ('廠商／客戶', 18),
         ('材質', 12), ('規格', 20), ('不良描述', 40), ('嚴重度', 9), ('嚴格度', 10),
         ('狀態', 9), ('進度(%)', 9), ('負責人', 12), ('建立日期', 17),
-        ('客戶要求結案日', 14), ('D3 暫時對策', 30), ('D4 根本原因', 30),
+        ('目標結案日', 14), ('D3 暫時對策', 30), ('D4 根本原因', 30),
         ('D5 永久對策', 30), ('D6 驗證通過', 11), ('D8 結案日期', 12),
     )
 
@@ -350,7 +358,13 @@ class CAPAService:
         _setif(ca, 'd0_deadline',  data, 'D0_deadline',  _parse_date)
         _setif(ca, 'd0_emergency_action', data, 'D0_emergency_action')
         if 'D0_severity' in data:
+            old_severity = ca.d0_severity
             ca.d0_severity = data['D0_severity']
+            # 目標結案日仍是舊嚴重度自動帶入的值（或空白）時，跟著新嚴重度重算；手動改過的不動
+            if 'D0_deadline' not in data and old_severity != ca.d0_severity:
+                opened = _opened_date(ca)
+                if ca.d0_deadline is None or ca.d0_deadline == target_deadline(opened, old_severity):
+                    ca.d0_deadline = target_deadline(opened, ca.d0_severity)
             # 聯動嚴格度（若 rigor 未被明確 override）
             if 'rigor' not in data:
                 ca.rigor = SEVERITY_RIGOR_MAP.get(data['D0_severity'], ca.rigor)
@@ -1088,6 +1102,19 @@ class CAPAService:
 
 
 # ── 工具函數 ─────────────────────────────────────────────────
+def target_deadline(opened: date, severity: Optional[str]) -> Optional[date]:
+    """依嚴重度推算目標結案日；嚴重度未知時回傳 None。"""
+    days = SEVERITY_TARGET_DAYS.get(severity or '')
+    return opened + timedelta(days=days) if days else None
+
+
+def _opened_date(ca: CorrectiveAction) -> date:
+    """CAPA 開立日（本地日期）。建立時間存的是本地時間；帶時區時轉成本地。"""
+    created = ca.created_at
+    if created is None:
+        return date.today()
+    return created.astimezone().date() if created.tzinfo else created.date()
+
 def _requires_full_rules(ca: CorrectiveAction) -> bool:
     """完整 8D 且為新判定上線後建立的單據（已確認步驟不為 NULL）才套用較嚴格的完成規則。"""
     return ca.confirmed_steps is not None and rigor_steps(ca.rigor) == RIGOR_STEPS['完整8D']

@@ -33,7 +33,7 @@ const OverdueCapaWidget = () => {
                             <tr>
                                 <th>單號</th>
                                 <th>嚴重度</th>
-                                <th>客戶要求結案日</th>
+                                <th>目標結案日</th>
                                 <th>進度</th>
                             </tr>
                         </thead>
