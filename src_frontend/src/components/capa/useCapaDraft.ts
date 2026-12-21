@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { D_STEP_LABELS, RIGOR_STEPS } from '../../hooks/useCapa';
 import { ApiError } from '../../services/apiError';
 import type { CAPADetail, CAPAIcaStatus, CAPASeverity, D7Action } from '../../types';
+import { sameValue } from '../../utils/sameValue';
 import { createCapaDraft, type CapaDraftState } from './capaDraft';
 import { toContainmentPayload, type ContainmentDraftRow } from './capaContainment';
 import { targetDeadline } from './capaDeadline';
@@ -125,8 +126,6 @@ export const sectionPayload = (section: DraftSection, d: CapaDraftState): Record
         case 'D8': return { D8_confirmation: d.d8Confirm };
     }
 };
-
-const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const isSectionDirty = (section: DraftSection, draft: CapaDraftState, baseline: CapaDraftState) =>
     !sameValue(sectionPayload(section, draft), sectionPayload(section, baseline));

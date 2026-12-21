@@ -1,3 +1,4 @@
+import { sameValue } from '../../utils/sameValue';
 import type { CapaDraftState } from './capaDraft';
 import { toContainmentPayload } from './capaContainment';
 
@@ -79,9 +80,9 @@ export interface ConflictField {
 
 // 圍堵數量以送出內容比較，預設空白地點的增減或順序不算差異（與未儲存判斷一致）
 const comparable = (key: DraftKey, value: unknown) =>
-    JSON.stringify(key === 'd3Containment' ? toContainmentPayload(value as CapaDraftState['d3Containment']) : value);
+    key === 'd3Containment' ? toContainmentPayload(value as CapaDraftState['d3Containment']) : value;
 
-const same = (key: DraftKey, a: unknown, b: unknown) => comparable(key, a) === comparable(key, b);
+const same = (key: DraftKey, a: unknown, b: unknown) => sameValue(comparable(key, a), comparable(key, b));
 
 /**
  * 兩人都改過的欄位：對方改過（最新值與開始編輯時不同），而畫面上目前不是對方的內容。

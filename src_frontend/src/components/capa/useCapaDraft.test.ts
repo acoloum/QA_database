@@ -223,4 +223,53 @@ describe('useCapaDraft', () => {
     await waitFor(() => expect(result.current.stepDirty(3)).toBe(false));
     expect(result.current.hasUnsavedChanges).toBe(false);
   });
+
+  // 後端 JSON 回應的物件鍵依字母排序，與畫面填寫的順序不同
+  it('儲存魚骨圖後，伺服器回傳的鍵順序不同也不會標示未儲存，並改用新指紋', async () => {
+    const { result, rerender, onUpdateStep } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+
+    act(() => {
+      result.current.setD4Tool('fishbone');
+      result.current.setD4Fishbone({ man: ['未落實'], method: ['無規定'], material: ['黏鋁'] });
+    });
+    expect(result.current.stepDirty(4)).toBe(true);
+
+    rerender({ current: {
+      ...baseCapa, D4_tool: 'fishbone',
+      D4_fishbone: { man: ['未落實'], material: ['黏鋁'], method: ['無規定'] },
+      section_versions: { D2: 'd2-v1', D4: 'd4-v2' },
+    } as unknown as CAPADetail });
+    await waitFor(() => expect(result.current.stepDirty(4)).toBe(false));
+    expect(result.current.hasUnsavedChanges).toBe(false);
+
+    // 沿用舊指紋會讓下一次儲存被誤判為「已被他人修改」
+    act(() => result.current.saveD4());
+    expect(onUpdateStep).toHaveBeenLastCalledWith(1, expect.objectContaining({ base_version: 'd4-v2' }));
+
+    // 原因的內容或先後順序改變仍算修改
+    act(() => result.current.setD4Fishbone({ man: ['未落實', '新增原因'], method: ['無規定'], material: ['黏鋁'] }));
+    expect(result.current.stepDirty(4)).toBe(true);
+  });
+
+  it('儲存 5 Why 與橫展項目後，伺服器回傳的鍵順序不同也不會標示未儲存', async () => {
+    const { result, rerender } = setup(baseCapa);
+    await waitFor(() => expect(result.current.d2What).toBe('外徑超差'));
+
+    act(() => {
+      result.current.setD4FiveWhy([{ why: '為何超差', answer: '刀具磨耗' }]);
+      result.current.toggleD7(0, true);
+    });
+    expect(result.current.stepDirty(4)).toBe(true);
+    expect(result.current.stepDirty(7)).toBe(true);
+
+    const sortKeys = (o: object) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+    rerender({ current: {
+      ...baseCapa, D4_tool: '5why',
+      D4_five_why: [{ answer: '刀具磨耗', why: '為何超差' }],
+      D7_actions: result.current.d7Actions.map(sortKeys),
+    } as unknown as CAPADetail });
+    await waitFor(() => expect(result.current.stepDirty(4)).toBe(false));
+    expect(result.current.stepDirty(7)).toBe(false);
+  });
 });
