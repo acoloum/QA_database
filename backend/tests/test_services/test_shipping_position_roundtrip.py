@@ -162,3 +162,11 @@ def test_get_measurements_returns_all_details(db_session, setup_data):
     hardness = items_by_name['硬度']
     assert hardness['量測值'] == 55
     assert hardness['排除統計'] is False
+
+
+def test_A值減B值_可儲存並回傳(db_session, setup_data):
+    """「A值-B值」為合法量測項目，存入後以原項目名回傳"""
+    ShippingService.save_data(_base_payload({'1': {'A值-B值': {'value_single': 0.05}}}))
+
+    res = ShippingService._map_row_to_dict(ShippingData.query.first())
+    assert res['measurements']['1']['A值-B值']['value_single'] == 0.05

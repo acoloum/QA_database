@@ -14,6 +14,12 @@ def test_build_shipping_export_columns_keeps_measurement_order():
     ]
 
 
+def test_build_shipping_export_columns_appends_a_minus_b_only_when_requested():
+    base = build_shipping_export_columns(max_groups=1)
+
+    assert build_shipping_export_columns(max_groups=1, include_a_minus_b=True) == [*base, "A值-B值1"]
+
+
 def test_build_shipping_export_row_maps_nested_measurements_and_empty_values():
     row = {
         "識別碼": 7,
@@ -28,12 +34,14 @@ def test_build_shipping_export_row_maps_nested_measurements_and_empty_values():
             "1": {
                 "外徑": {"value_min": 9.8, "value_max": 10.2},
                 "硬度": {"value_single": None},
+                "A值-B值": {"value_single": 0.05},
             },
         },
     }
 
     export_row = build_shipping_export_row(row, max_groups=1)
 
+    assert export_row["A值-B值1"] == 0.05
     assert export_row["外徑1-最小"] == 9.8
     assert export_row["外徑1-最大"] == 10.2
     assert export_row["硬度1"] == ""
@@ -181,3 +189,30 @@ def test_spc_service_error_maps_to_contract_response(app, client, db_session):
         assert body['error']['details']['max_records'] == 1
     finally:
         spc_common.MAX_SOURCE_RECORDS = original_max
+
+
+def test_export_excel_adds_a_minus_b_columns_only_when_exported_data_has_it(db_session, setup_data):
+    """匯出範圍內有填「A值-B值」才加欄，避免其他廠商的匯出檔多出空欄"""
+    from openpyxl import load_workbook
+
+    from backend.services.shipping_service import ShippingService
+
+    for spec, measurements in (
+        ('10*2', {'外徑': {'value_min': 9.8, 'value_max': 10.1}}),
+        ('22.5*20', {'A值-B值': {'value_single': 0}}),
+    ):
+        ShippingService.save_data({
+            '檢驗日期': '2026-12-21', '檢驗人員姓名': 'Test Inspector', '廠商中文名稱': 'Test Vendor',
+            '檢驗規格': spec, '材質': '6061-T6', '組數': 1, 'measurements': {'1': measurements},
+        })
+
+    def export(args):
+        rows = list(load_workbook(ShippingService.export_excel(args)).active.iter_rows(values_only=True))
+        return rows[0], [dict(zip(rows[0], row)) for row in rows[1:]]
+
+    header, _ = export({'spec': '10*2'})
+    assert list(header) == build_shipping_export_columns()
+
+    header, records = export({})
+    assert list(header) == build_shipping_export_columns(include_a_minus_b=True)
+    assert {r['檢驗規格']: r['A值-B值1'] for r in records} == {'10*2': None, '22.5*20': 0}

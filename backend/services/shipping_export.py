@@ -4,7 +4,8 @@ from typing import Any, Mapping
 BASE_EXPORT_COLUMNS = ["識別碼", "檢驗日期", "材質", "檢驗規格", "訂單號碼", "檢驗人員", "廠商名稱", "組數"]
 
 
-def build_shipping_export_columns(max_groups: int = 10) -> list[str]:
+def build_shipping_export_columns(max_groups: int = 10, include_a_minus_b: bool = False) -> list[str]:
+    """匯出欄位順序；「A值-B值」僅少數規格量測，匯出範圍內有資料時才加欄。"""
     columns = list(BASE_EXPORT_COLUMNS)
     for group_num in range(1, max_groups + 1):
         columns.extend([
@@ -14,6 +15,8 @@ def build_shipping_export_columns(max_groups: int = 10) -> list[str]:
             f"厚度{group_num}-最小", f"厚度{group_num}-最大",
             f"同心度{group_num}", f"長度{group_num}", f"硬度{group_num}", f"真直度{group_num}",
         ])
+        if include_a_minus_b:
+            columns.append(f"A值-B值{group_num}")
     return columns
 
 
@@ -71,5 +74,6 @@ def build_shipping_export_row(row: Mapping[str, Any], max_groups: int = 10) -> d
         export_row[f"長度{group_num}"] = _measurement_value(measurements, group_num, "長度", "value_single")
         export_row[f"硬度{group_num}"] = _measurement_value(measurements, group_num, "硬度", "value_single")
         export_row[f"真直度{group_num}"] = _measurement_value(measurements, group_num, "真直度", "value_single")
+        export_row[f"A值-B值{group_num}"] = _measurement_value(measurements, group_num, "A值-B值", "value_single")
 
     return export_row

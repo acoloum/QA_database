@@ -3,7 +3,7 @@ import type { ShippingToleranceMap } from '../../hooks/useShippingToleranceMap';
 import { ZERO_AS_UNMEASURED_ITEMS, isMeasurementOutOfTolerance } from './shippingMeasurementNumber';
 
 const MINMAX_ITEMS = new Set(['外徑', '內徑', '厚度']);
-const ALL_ITEMS = new Set(['外徑', '內徑', '真圓度', '厚度', '同心度', '長度', '硬度', '真直度', '韋伯氏硬度']);
+const ALL_ITEMS = new Set(['外徑', '內徑', '真圓度', '厚度', '同心度', '長度', '硬度', '真直度', '韋伯氏硬度', 'A值-B值']);
 
 export interface ShippingViolationResult {
     found: boolean;

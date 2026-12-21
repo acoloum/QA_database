@@ -131,4 +131,21 @@ describe('shippingInspectionItems', () => {
       totalInputsPerGroup: 10,
     });
   });
+
+  it('公差有登錄「A值-B值」時在厚度後顯示單一值欄位', () => {
+    const items = getShippingInspectionItems('新日興', ['外徑', '內徑', '洛氏硬度', 'A值-B值']);
+
+    expect(items.map(item => item.key)).toEqual([
+      '外徑', '內徑', '厚度', 'A值-B值', '同心度', '長度', '硬度', '真直度',
+    ]);
+    expect(items.find(item => item.key === 'A值-B值')?.type).toBe('single');
+  });
+
+  it('公差未登錄「A值-B值」時不顯示，但該筆已有資料者仍保留', () => {
+    const keys = (present?: Set<string>) =>
+      getShippingInspectionItems('新日興', ['外徑', '洛氏硬度'], present).map(item => item.key);
+
+    expect(keys()).not.toContain('A值-B值');
+    expect(keys(new Set(['A值-B值']))).toContain('A值-B值');
+  });
 });

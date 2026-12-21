@@ -82,4 +82,16 @@ describe('evaluateShippingViolation', () => {
 
     expect(result).toEqual({ found: true, hasViolation: false });
   });
+
+  it('「A值-B值」超過上限時判 NG，等於上限時合格', () => {
+    const evaluate = (value: number) => evaluateShippingViolation({
+      ...baseInspection,
+      measurements: { '1': { 'A值-B值': { value_single: value, is_ng: false } } },
+    } as unknown as ShippingInspection, {
+      '6061|||10mm|||A廠': { 'A值-B值': { lsl: 0, usl: 0.1 } },
+    }).hasViolation;
+
+    expect(evaluate(0.1)).toBe(false);
+    expect(evaluate(0.11)).toBe(true);
+  });
 });

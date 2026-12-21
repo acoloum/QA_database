@@ -7,6 +7,7 @@ IMPORT_ITEMS = (
     ('外徑', True), ('內徑', True), ('厚度', True),
     ('同心度', False), ('長度', False), ('硬度', False),
     ('韋伯氏硬度', False), ('真直度', False), ('真圓度', False),
+    ('A值-B值', False),
 )
 
 

@@ -232,7 +232,7 @@ class ShippingService:
 
             # 合法量測項目（前端只送巢狀 measurements；資料只寫子表）
             VALID_ITEMS = {'外徑', '內徑', '厚度', '同心度', '長度',
-                           '硬度', '韋伯氏硬度', '真直度', '真圓度'}
+                           '硬度', '韋伯氏硬度', '真直度', '真圓度', 'A值-B值'}
 
             measurements = data.get('measurements') or {}
 
@@ -456,21 +456,24 @@ class ShippingService:
     def export_excel(args: Dict[str, Any]) -> BytesIO:
         """匯出 Excel"""
         query = ShippingData.query.outerjoin(Vendor, ShippingData.vendor_id == Vendor.id)
+        query = ShippingService._apply_list_filters(query, args)
+
+        # 表頭必須先寫入，因此先查匯出範圍內是否有「A值-B值」資料
+        has_a_minus_b = db.session.query(
+            query.filter(ShippingData.measurements.any(item='A值-B值')).exists()
+        ).scalar()
 
         # eager load 避免 _map_row_to_dict 逐列存取 measurements/inspector/vendor 造成 N+1
         query = query.options(
             contains_eager(ShippingData.vendor),
             joinedload(ShippingData.inspector),
             selectinload(ShippingData.measurements),
-        )
-
-        query = ShippingService._apply_list_filters(query, args)
-        query = query.order_by(ShippingData.date.asc())
+        ).order_by(ShippingData.date.asc())
 
         # 篩選條件全部是可選的，未設條件時這裡等同整張表（出貨主檔上萬筆、
         # 量測明細二十餘萬筆）。改為逐批取出、逐列寫入 openpyxl 的 write_only
         # 工作表，記憶體維持常數級，不再把主檔＋明細＋DataFrame 三份同時放進記憶體。
-        columns = build_shipping_export_columns()
+        columns = build_shipping_export_columns(include_a_minus_b=has_a_minus_b)
         workbook = Workbook(write_only=True)
         sheet = workbook.create_sheet()
         sheet.append(columns)

@@ -94,4 +94,26 @@ describe('calculateShippingViolations', () => {
       spec: '',
     })).toEqual({});
   });
+
+  it('「A值-B值」只登錄上限 0.1：0 與 0.1 合格，超過上限或負值判超差', () => {
+    const single = (value: string) => ({ 'A值-B值': { value_single: value as unknown as number } });
+    const violations = calculateShippingViolations({
+      items: [{ label: 'A值-B值', key: 'A值-B值', type: 'single' }],
+      groupKeys: ['1', '2', '3', '4'],
+      groups: { '1': single('0'), '2': single('0.1'), '3': single('0.11'), '4': single('-0.01') },
+      tolerance: {
+        success: true,
+        found: true,
+        is_valid: true,
+        violates: [],
+        message: '',
+        tolerances: [{
+          項目: 'A值-B值', 標準值: null, 公差上限: null, 公差下限: null, 尺寸上限: 0.1, 尺寸下限: null, 單位: 'mm',
+        }],
+      },
+      spec: '22.5*20*2650',
+    });
+
+    expect(violations).toEqual({ '3:A值-B值:value_single': true, '4:A值-B值:value_single': true });
+  });
 });

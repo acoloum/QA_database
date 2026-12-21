@@ -27,3 +27,9 @@ def test_build_shipping_measurements_from_row_maps_minmax_and_single_values():
         {"group_num": 1, "item": "硬度", "value_min": None, "value_max": None, "value_single": 55.0},
     ]
     assert get_import_value({"A": float("nan")}, "A") is None
+
+
+def test_build_shipping_measurements_from_row_reads_a_minus_b():
+    assert build_shipping_measurements_from_row({"A值-B值1": "0.05"}, max_groups=1) == [
+        {"group_num": 1, "item": "A值-B值", "value_min": None, "value_max": None, "value_single": 0.05},
+    ]

@@ -14,6 +14,8 @@ export const BASE_SHIPPING_ITEMS: ShippingItemConfig[] = [
 
 const ROUNDNESS_ITEM: ShippingItemConfig = { label: '真圓度', key: '真圓度', type: 'single' };
 const VICKERS_HARDNESS_ITEM: ShippingItemConfig = { label: '韋伯氏硬度(HW)', key: '韋伯氏硬度', type: 'single' };
+/** A值＝厚度最大值，B值＝A值的對邊；檢驗員直接填兩者相減的結果，上限由公差檔決定 */
+const A_MINUS_B_ITEM: ShippingItemConfig = { label: 'A值-B值', key: 'A值-B值', type: 'single' };
 
 /** 公差檔用來表示「主硬度」的項目名稱，依優先序排列。
  *
@@ -43,7 +45,7 @@ const WEBSTER_HARDNESS_KEY = '韋伯氏硬度';
 /**
  * 依廠商與（可選的）公差項目清單組出檢驗項目設定。
  *
- * 公差項目清單決定兩件事：主硬度的比對目標與標籤，以及是否顯示韋伯氏硬度欄。
+ * 公差項目清單決定：主硬度的比對目標與標籤，以及是否顯示韋伯氏硬度、A值-B值欄。
  * 未提供（尚未載入或查無公差）時沿用原本依廠商的預設，避免標籤閃動。
  *
  * 欄位顯示的兩條安全規則：
@@ -83,6 +85,11 @@ export const getShippingInspectionItems = (
       const insertAt = items.findIndex(item => item.key === '硬度');
       items.splice(insertAt === -1 ? hardnessIndex : insertAt + 1, 0, VICKERS_HARDNESS_ITEM);
     }
+  }
+
+  // 只有公差檔登錄了「A值-B值」的規格才需要量測
+  if (toleranceItems?.includes(A_MINUS_B_ITEM.key) || has(A_MINUS_B_ITEM.key)) {
+    items.splice(items.findIndex(item => item.key === '厚度') + 1, 0, A_MINUS_B_ITEM);
   }
   return items;
 };

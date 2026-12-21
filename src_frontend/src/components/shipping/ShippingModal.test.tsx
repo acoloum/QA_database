@@ -224,4 +224,26 @@ describe('ShippingModal', () => {
     // 韋伯欄位同時可用
     await waitFor(() => expect(screen.getByText('韋伯氏硬度(HW)')).toBeInTheDocument());
   });
+
+  it('公差登錄「A值-B值」時顯示輸入列，超過上限標示超差', async () => {
+    shippingDetail = {
+      識別碼: 8, 檢驗日期: '2026-12-21', 廠商中文名稱: '廠商A', 材質: '6061-T6', 檢驗規格: '22.5*20*2650', 組數: 1,
+      measurements: {},
+    };
+    checkToleranceMutate.mockResolvedValue({
+      ...toleranceResponse('22.5*20*2650'),
+      tolerances: [{
+        項目: 'A值-B值', 標準值: null, 公差上限: null, 公差下限: null, 尺寸上限: 0.1, 尺寸下限: null, 單位: 'mm',
+      }],
+    });
+
+    render(<ShippingModal show handleClose={vi.fn()} onSuccess={vi.fn()} editId={8} />);
+
+    const header = await screen.findByText('A值-B值', { selector: 'th span' }, { timeout: 3000 });
+    const input = within(header.closest('tr')!).getByRole('textbox');
+    fireEvent.change(input, { target: { value: '0.11' } });
+    await waitFor(() => expect(input).toHaveClass('is-invalid-breathing'));
+    fireEvent.change(input, { target: { value: '0.1' } });
+    await waitFor(() => expect(input).not.toHaveClass('is-invalid-breathing'));
+  });
 });

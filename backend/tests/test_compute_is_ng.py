@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """ShippingData.compute_is_ng 判定測試，聚焦「尺寸 0 視為未量測」缺陷修正。"""
 
+from decimal import Decimal
+
 from backend.models import ShippingData, ShippingMeasurement
 
 
@@ -130,3 +132,14 @@ def test_韋伯氏硬度為0視為未量測():
         {'group_num': 1, 'item': '韋伯氏硬度', 'value_single': 0},
     ])
     assert s.compute_is_ng(tol) is False
+
+
+def test_A值減B值_上限判定且0為合格():
+    """「A值-B值」只登錄尺寸上限 0.1：0 與 0.1 合格，超過即超差。"""
+    tol = [{'項目': 'A值-B值', '公差下限': None, '公差上限': None,
+            '標準值': None, '尺寸下限': None, '尺寸上限': 0.1}]
+    for value, expected in ((0, False), (Decimal('0.1000'), False), (Decimal('0.1100'), True)):
+        s = _make('22.5*20*2650', [
+            {'group_num': 1, 'item': 'A值-B值', 'value_single': value},
+        ])
+        assert s.compute_is_ng(tol) is expected
